@@ -4,10 +4,16 @@
     color: '#c7a2e0',
     defaults: {
       name: { value: '' },
-      surplusSource: { value: 'input' },
-      tickInterval: { value: 30, validate: RED.validators.number() },
+      tickInterval: { value: 5, validate: RED.validators.number() },
+      socMinSteer: { value: 30, validate: RED.validators.number() },
+      socHigh: { value: 80, validate: RED.validators.number() },
+      batteryMaxCharge: { value: 10000, validate: RED.validators.number() },
+      chargeBand: { value: 4000, validate: RED.validators.number() },
+      marginUp: { value: 150, validate: RED.validators.number() },
+      marginDown: { value: 150, validate: RED.validators.number() },
+      maxStepW: { value: 3680, validate: RED.validators.number() },
       assets: {
-        value: '[\n  {\n    "name": "ev",\n    "priority": 1,\n    "steps": [{"label":"7A","power":1600},{"label":"15A","power":3450}],\n    "socDriven": true,\n    "socWish": 60,\n    "socMust": 40,\n    "capacityWh": 60000,\n    "targetSoc": 80,\n    "hysteresis": 300,\n    "enabled": true\n  },\n  {\n    "name": "warmtepomp",\n    "priority": 2,\n    "steps": [{"label":"boost","power":1500}],\n    "hysteresis": 300,\n    "enabled": true\n  }\n]',
+        value: '[\n  {\n    "name": "ev",\n    "priority": 1,\n    "modulate": true,\n    "minAmps": 6,\n    "maxAmps": 16,\n    "voltage": 230,\n    "phases": 1,\n    "socDriven": true,\n    "socWish": 60,\n    "socMust": 40,\n    "capacityWh": 60000,\n    "targetSoc": 80,\n    "enabled": true\n  },\n  {\n    "name": "warmtepomp",\n    "priority": 2,\n    "steps": [{"label":"boost","power":1500}],\n    "enabled": true\n  }\n]',
         validate: function (v) {
           try { return Array.isArray(JSON.parse(v)); } catch (e) { return false; }
         }
@@ -45,75 +51,103 @@
     <input type="text" id="node-input-name" placeholder="Name">
   </div>
   <div class="form-row">
-    <label for="node-input-surplusSource"><i class="fa fa-bolt"></i> Surplus</label>
-    <select id="node-input-surplusSource" style="width:240px">
-      <option value="input">from input — you send topic surplus</option>
-      <option value="compute">compute — you send production + load</option>
-    </select>
-  </div>
-  <div class="form-tips" style="margin-top:0">
-    Either compute the surplus yourself and send <code>surplus</code> (W), or
-    send <code>production</code> (PV) and <code>load</code> separately and let the
-    node compute <code>surplus = max(0, production − load)</code>. Surplus is
-    excess <b>PV</b> — never your grid-export sensor.
-  </div>
-  <div class="form-row">
     <label for="node-input-tickInterval"><i class="fa fa-heartbeat"></i> Tick</label>
     <input type="number" id="node-input-tickInterval" style="width:70px"> s
-    <span style="color:#888">internal recompute interval (0 = input-driven)</span>
+    <span style="color:#888">recompute interval (also runs on each input)</span>
+  </div>
+
+  <hr>
+  <h4>Battery reservation (SoC policy)</h4>
+  <div class="form-row">
+    <label for="node-input-socMinSteer"><i class="fa fa-battery-quarter"></i> Min SoC</label>
+    <input type="number" id="node-input-socMinSteer" style="width:60px"> %
+    <span style="color:#888">below: reserve full charging (loads only on surplus beyond it)</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-socHigh"><i class="fa fa-battery-full"></i> High SoC</label>
+    <input type="number" id="node-input-socHigh" style="width:60px"> %
+    <span style="color:#888">at/above: drop the reservation</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-batteryMaxCharge"><i class="fa fa-bolt"></i> Max charge</label>
+    <input type="number" id="node-input-batteryMaxCharge" style="width:80px"> W
+  </div>
+  <div class="form-row">
+    <label for="node-input-chargeBand"><i class="fa fa-bolt"></i> Charge band</label>
+    <input type="number" id="node-input-chargeBand" style="width:80px"> W
+    <span style="color:#888">normal-band charge reserved before loads run</span>
+  </div>
+
+  <hr>
+  <h4>Regulator</h4>
+  <div class="form-row">
+    <label><i class="fa fa-arrows-h"></i> Deadband</label>
+    up <input type="number" id="node-input-marginUp" style="width:60px"> W ·
+    down <input type="number" id="node-input-marginDown" style="width:60px"> W
+  </div>
+  <div class="form-row">
+    <label for="node-input-maxStepW"><i class="fa fa-step-forward"></i> Max step</label>
+    <input type="number" id="node-input-maxStepW" style="width:80px"> W
+    <span style="color:#888">max change per tick per asset</span>
   </div>
 
   <div class="form-row" style="margin-bottom:0">
     <label for="node-input-assets"><i class="fa fa-list"></i> Assets</label>
   </div>
   <div class="form-row node-text-editor-row">
-    <div style="height:260px;min-height:150px;" class="node-text-editor" id="node-input-assets-editor"></div>
+    <div style="height:220px;min-height:150px;" class="node-text-editor" id="node-input-assets-editor"></div>
     <input type="hidden" id="node-input-assets">
   </div>
   <div class="form-tips">
-    Each asset: <code>name</code>, <code>priority</code> (low = first),
-    <code>steps</code> (ascending power levels), optional <code>socDriven</code>
-    with <code>socWish/socMust/capacityWh/targetSoc</code>, and
-    <code>hysteresis</code> (W).
+    Each asset: <code>name</code>, <code>priority</code> (low = first to add, last
+    to shed). An EV uses <code>modulate</code> + <code>minAmps/maxAmps/voltage/phases</code>
+    and (optional) <code>socDriven</code> with <code>socWish/socMust/capacityWh/targetSoc</code>.
+    A relay uses <code>steps</code> (e.g. <code>[{"label":"boost","power":1500}]</code>).
   </div>
 </script>
 
 <script type="text/html" data-help-name="flex-controller">
-  <p>Dispatches controllable loads (EV charger, heat-pump boost, dump loads)
-  against the available surplus. Enables assets by priority, picking the highest
-  affordable power <b>step</b> with hysteresis. A critically-low EV is force-run
-  (firm demand) and its remaining energy is reported for the planner to reserve.</p>
+  <p>Balance-regulated controller for the controllable loads (EV charger,
+  heat-pump boost, dump loads). It regulates on the measured power balance and
+  nudges the loads incrementally, by priority.</p>
 
-  <h3>Supplying the surplus — two ways</h3>
-  <p>Set <b>Surplus</b> in the config to one of:</p>
+  <h3>How it decides</h3>
+  <p>The error signal is
+  <code>headroom = battery + grid − batteryReserve(soc)</code> (battery: +charge /
+  −discharge; grid: +export / −import). Each tick:</p>
   <ul>
-    <li><b>from input</b> — you compute the surplus and send it on
-        <code>topic: surplus</code> (a W number).</li>
-    <li><b>compute</b> — you send the current <code>production</code> (PV, W) and
-        <code>load</code> (house load, W) separately, and the node computes
-        <code>surplus = max(0, production − load)</code>.</li>
+    <li>headroom &gt; deadband → raise the highest-priority load one step;</li>
+    <li>headroom &lt; −deadband → shed the lowest-priority active load first;</li>
+    <li>otherwise → hold.</li>
   </ul>
-  <p><b>Surplus is excess PV, not grid export.</b> Grid export also contains any
-  deliberate battery discharge — e.g. when the battery-planner is selling at a
-  good price. If you fed grid export here, the controller would switch loads on
-  and drain the very battery you are selling. Deriving surplus from
-  <code>PV − load</code> excludes the battery, so planner injection never appears
-  as surplus.</p>
+  <p>Because <code>battery + grid = PV − intrinsic − controllable</code>, the
+  signal is independent of the planner's deliberate battery charge/discharge
+  (selling never appears as surplus) and needs no per-device metering — an
+  unmetered heat-pump relay is handled automatically (if it draws nothing, the
+  headroom doesn't drop and the surplus goes elsewhere).</p>
+
+  <h3>SoC policy</h3>
+  <p>Below <b>Min SoC</b> the battery reserves its full charge power, so loads
+  only run on surplus beyond it (e.g. PV &gt; the battery's max charge). Between
+  Min and <b>High SoC</b> the battery reserves the <b>charge band</b> first, then
+  loads. At/above High SoC the reservation drops.</p>
 
   <h3>Input (single, topic-routed)</h3>
   <dl class="message-properties">
-    <dt>topic: surplus <span class="property-type">number</span></dt>
-    <dd>Current available surplus in W = excess PV, e.g.
-        <code>max(0, PV − house load)</code>. Used in "from input" mode.
-        <b>Not</b> a grid-export sensor.</dd>
-    <dt>topic: production <span class="property-type">number</span></dt>
-    <dd>Current <b>PV production</b> (W). Used in "compute" mode.</dd>
-    <dt>topic: load <span class="property-type">number</span></dt>
-    <dd>Current house <b>load</b> (W). Used in "compute" mode — best feed the
-        <code>intrinsic_load</code> from <b>load-forecast</b> (it excludes the
-        controllable loads themselves).</dd>
+    <dt>topic: battery <span class="property-type">number</span></dt>
+    <dd>Battery power (W): <b>+ charging / − discharging</b>.</dd>
+    <dt>topic: grid <span class="property-type">number</span></dt>
+    <dd>Grid power (W): <b>+ export / − import</b>.</dd>
+    <dt>topic: soc <span class="property-type">number</span></dt>
+    <dd>Home-battery SoC (%) — drives the charge reservation.</dd>
     <dt>topic: carsoc <span class="property-type">object|number</span></dt>
-    <dd>EV battery SoC: <code>{ name, soc }</code>, or a bare number for all.</dd>
+    <dd>An EV's SoC: <code>{ name, soc }</code>, or a bare number for all.</dd>
+    <dt>topic: connected <span class="property-type">object</span></dt>
+    <dd><code>{ name, connected }</code> — a not-connected EV is skipped (no
+        commands, no firm reserve).</dd>
+    <dt>topic: actual <span class="property-type">object</span></dt>
+    <dd><code>{ name, amps }</code> or <code>{ name, power }</code> — the real draw
+        of a load, used for accurate accounting.</dd>
     <dt>topic: enable / disable <span class="property-type">string</span></dt>
     <dd>Allow/block an asset by name.</dd>
     <dt>topic: tick</dt><dd>Recompute.</dd>
@@ -122,12 +156,12 @@
   <h3>Outputs</h3>
   <ol class="node-ports">
     <li><b>commands</b> — <code>topic "flex/commands"</code>: per-asset
-        <code>{ name, on, step, stepIndex, power, reason }</code>. Wire each to
-        your relay / charger / heat-pump setpoint.</li>
+        <code>{ name, on, amps, step, power, actual, reason }</code> → wire each
+        to your relay / charger current setpoint.</li>
     <li><b>state</b> — <code>topic "flex/state"</code>:
-        <code>{ surplus, controllable_power, firm_wh, remaining_surplus, tier }</code>.
-        Feed <code>controllable_power</code> back to <b>load-forecast</b>
-        (topic <code>control</code>) and <code>firm_wh</code> to the
+        <code>{ headroom, reserve_charge, controllable_power, firm_wh, tier, … }</code>.
+        Feed <code>controllable_power</code> to <b>load-forecast</b>
+        (topic <code>control</code>) and <code>firm_wh</code> to
         <b>battery-planner</b> (topic <code>reserve</code>).</li>
   </ol>
 </script>

@@ -214,37 +214,44 @@ Outputs: **current** (`topic "load/current"`: `load`, `controllable_power`,
 
 ## The `flex-controller` node
 
-Dispatches controllable loads against the available surplus.
+A **balance-regulated** controller for the controllable loads. Instead of
+computing a surplus and allocating it once, it regulates on the measured power
+balance and nudges the loads incrementally, by priority.
 
-- **Assets** — each controllable load has ordered power **steps** (e.g. EV
-  `7A:1600, 15A:3450`; heat-pump boost `1500`), a **priority**, and optional
-  hysteresis. A SoC-driven asset (EV) also has `socWish`/`socMust` +
-  `capacityWh`/`targetSoc`.
-- **Dispatch** — by priority, each asset gets the highest step its share of the
-  surplus can afford (hysteresis avoids flapping). A critically-low EV
-  (`soc < socMust`) is **force-run** even without surplus; above `socWish` it is
-  left off.
-- **Supplying the surplus — two ways** (pick one in the config):
-  - **from input** — you compute the surplus and send `topic: surplus` (W).
-  - **compute** — you send the current `topic: production` (PV, W) and
-    `topic: load` (house load, W) separately; the node computes
-    `surplus = max(0, production − load)`.
+**Error signal:**
 
-  Feed **actual PV production** on `production`, and the **`intrinsic_load`** from
-  `load-forecast` on `load`. Other inputs: `topic: carsoc` `{ name, soc }`,
+```
+headroom = battery + grid − batteryReserve(soc)
+```
+`battery` = + charging / − discharging, `grid` = + export / − import. Each tick:
+headroom above the deadband → raise the highest-priority load a step; below it →
+shed the lowest-priority active load first; otherwise hold.
+
+- **Assets** — an EV uses `modulate` (continuous current between `minAmps`/
+  `maxAmps`, with `voltage`/`phases`) + optional `socDriven`
+  (`socWish`/`socMust`/`capacityWh`/`targetSoc`). A relay uses `steps`
+  (e.g. `[{"label":"boost","power":1500}]`). `priority`: low = added first, shed
+  last. A critically-low **connected** EV (`soc < socMust`) is force-run (firm).
+- **SoC policy** — below `socMinSteer` the battery reserves its full charge power
+  (loads only run on surplus beyond it); between that and `socHigh` it reserves
+  the `chargeBand` first; at/above `socHigh` the reservation drops.
+- **Inputs** — `topic: battery` (W, ±), `topic: grid` (W, ±), `topic: soc`
+  (home-battery %), `topic: carsoc` `{ name, soc }`, `topic: connected`
+  `{ name, connected }`, `topic: actual` `{ name, amps|power }`,
   `topic: enable`/`disable`.
 - **Outputs** — **commands** (`topic "flex/commands"`: per-asset
-  `{ name, on, step, power, reason }` → wire to your relays/charger) and **state**
-  (`topic "flex/state"`: `controllable_power`, `firm_wh`, `remaining_surplus`,
-  `tier`).
+  `{ name, on, amps, step, power, actual, reason }` → wire to your relays/charger)
+  and **state** (`topic "flex/state"`: `headroom`, `reserve_charge`,
+  `controllable_power`, `firm_wh`, `tier`).
 
-> **Surplus is excess PV, not grid export.** Grid export also contains any
-> deliberate battery discharge (when the planner sells at a good price). Feeding
-> grid export here would switch loads on and drain the very battery you are
-> selling. Deriving surplus from `PV − load` excludes the battery, so planner
-> injection never appears as surplus. Example: PV 3000W, house 1000W, planner
-> selling 2500W → grid export is 4500W, but the real flex surplus is only
-> `3000 − 1000 = 2000W`.
+> **Why battery + grid (not grid export alone):** `battery + grid = PV −
+> intrinsic − controllable`, so the signal excludes the planner's deliberate
+> battery discharge — selling at a good price never shows up as surplus. It also
+> needs **no per-device metering**: an unmetered heat-pump relay that draws
+> nothing (water already hot) simply doesn't lower the headroom, so the surplus
+> flows to the next load. Example: PV 3000W, house 1000W, planner selling 2500W →
+> grid export is 4500W, but `battery + grid = −2500 + 4500 = 2000W`, the real
+> PV surplus.
 
 See [`examples/flex-controller.json`](examples/flex-controller.json).
 

@@ -4,143 +4,94 @@
     "type": "tab",
     "label": "Flex controller",
     "disabled": false,
-    "info": "Dispatch controllable loads (EV, heat pump) against surplus.\n\nTwo ways to supply the surplus:\n- compute mode (this demo): send production (PV) + load separately; the node computes surplus = max(0, production - load).\n- input mode: send topic 'surplus' (W) yourself.\n\nSurplus is EXCESS PV, never grid export."
+    "info": "Balance-regulated dispatch of controllable loads.\n\nheadroom = battery + grid − batteryReserve(soc).\nbattery: + charge / − discharge · grid: + export / − import.\n\nFeed battery, grid, SoC (+ EV SoC/connected). The regulator ramps loads up/down each tick. Try the deficit inject to see the heat pump shed before the EV."
   },
   {
     "id": "fx_node",
     "type": "flex-controller",
     "z": "fx_tab",
     "name": "",
-    "surplusSource": "compute",
-    "tickInterval": 30,
-    "assets": "[\n  {\n    \"name\": \"ev\",\n    \"priority\": 1,\n    \"steps\": [{\"label\":\"7A\",\"power\":1600},{\"label\":\"15A\",\"power\":3450}],\n    \"socDriven\": true,\n    \"socWish\": 60,\n    \"socMust\": 40,\n    \"capacityWh\": 60000,\n    \"targetSoc\": 80,\n    \"hysteresis\": 300,\n    \"enabled\": true\n  },\n  {\n    \"name\": \"warmtepomp\",\n    \"priority\": 2,\n    \"steps\": [{\"label\":\"boost\",\"power\":1500}],\n    \"hysteresis\": 300,\n    \"enabled\": true\n  }\n]",
-    "x": 470,
-    "y": 180,
+    "tickInterval": 3,
+    "socMinSteer": 30,
+    "socHigh": 80,
+    "batteryMaxCharge": 10000,
+    "chargeBand": 4000,
+    "marginUp": 150,
+    "marginDown": 150,
+    "maxStepW": 3680,
+    "assets": "[\n  {\n    \"name\": \"ev\",\n    \"priority\": 1,\n    \"modulate\": true,\n    \"minAmps\": 6,\n    \"maxAmps\": 16,\n    \"voltage\": 230,\n    \"phases\": 1,\n    \"socDriven\": true,\n    \"socWish\": 60,\n    \"socMust\": 40,\n    \"capacityWh\": 60000,\n    \"targetSoc\": 80,\n    \"enabled\": true\n  },\n  {\n    \"name\": \"warmtepomp\",\n    \"priority\": 2,\n    \"steps\": [{\"label\":\"boost\",\"power\":1500}],\n    \"enabled\": true\n  }\n]",
+    "x": 520,
+    "y": 220,
     "wires": [["fx_dbg_cmd"], ["fx_dbg_state"]]
   },
   {
-    "id": "fx_production",
+    "id": "fx_soc",
     "type": "inject",
     "z": "fx_tab",
-    "name": "PV production = 3000W",
-    "props": [
-      { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "3000", "vt": "num" }
-    ],
-    "repeat": "",
-    "once": true,
-    "onceDelay": 1,
-    "topic": "production",
-    "x": 240,
-    "y": 80,
-    "wires": [["fx_node"]]
+    "name": "battery SoC = 50%",
+    "props": [{ "p": "topic", "vt": "str" }, { "p": "payload", "v": "50", "vt": "num" }],
+    "repeat": "", "once": true, "onceDelay": 0.5, "topic": "soc",
+    "x": 250, "y": 80, "wires": [["fx_node"]]
   },
   {
-    "id": "fx_load",
+    "id": "fx_connected",
     "type": "inject",
     "z": "fx_tab",
-    "name": "house load = 1000W",
-    "props": [
-      { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "1000", "vt": "num" }
-    ],
-    "repeat": "",
-    "once": true,
-    "onceDelay": 1.5,
-    "topic": "load",
-    "x": 240,
-    "y": 120,
-    "wires": [["fx_node"]]
-  },
-  {
-    "id": "fx_surplus",
-    "type": "inject",
-    "z": "fx_tab",
-    "name": "surplus = 4000W (input-modus)",
-    "info": "Only used when the node's Surplus = 'from input'. Ignored in compute mode.",
-    "props": [
-      { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "4000", "vt": "num" }
-    ],
-    "repeat": "",
-    "once": false,
-    "topic": "surplus",
-    "x": 260,
-    "y": 340,
-    "wires": [["fx_node"]]
+    "name": "EV connected",
+    "props": [{ "p": "topic", "vt": "str" }, { "p": "payload", "v": "{\"name\":\"ev\",\"connected\":true}", "vt": "json" }],
+    "repeat": "", "once": true, "onceDelay": 1, "topic": "connected",
+    "x": 240, "y": 130, "wires": [["fx_node"]]
   },
   {
     "id": "fx_carsoc",
     "type": "inject",
     "z": "fx_tab",
-    "name": "EV SoC = 30% (must)",
-    "props": [
-      { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":30}", "vt": "json" }
-    ],
-    "repeat": "",
-    "once": false,
-    "topic": "carsoc",
-    "x": 230,
-    "y": 180,
-    "wires": [["fx_node"]]
-  },
-  {
-    "id": "fx_carsoc2",
-    "type": "inject",
-    "z": "fx_tab",
     "name": "EV SoC = 50% (wish)",
-    "props": [
-      { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":50}", "vt": "json" }
-    ],
-    "repeat": "",
-    "once": false,
-    "topic": "carsoc",
-    "x": 230,
-    "y": 240,
-    "wires": [["fx_node"]]
+    "props": [{ "p": "topic", "vt": "str" }, { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":50}", "vt": "json" }],
+    "repeat": "", "once": true, "onceDelay": 1.5, "topic": "carsoc",
+    "x": 250, "y": 180, "wires": [["fx_node"]]
   },
   {
-    "id": "fx_hp_off",
+    "id": "fx_battery",
     "type": "inject",
     "z": "fx_tab",
-    "name": "warmtepomp uit",
-    "props": [
-      { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "warmtepomp", "vt": "str" }
-    ],
-    "repeat": "",
-    "once": false,
-    "topic": "disable",
-    "x": 220,
-    "y": 300,
-    "wires": [["fx_node"]]
+    "name": "battery = 0W (idle)",
+    "props": [{ "p": "topic", "vt": "str" }, { "p": "payload", "v": "0", "vt": "num" }],
+    "repeat": "", "once": true, "onceDelay": 2, "topic": "battery",
+    "x": 250, "y": 230, "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_grid",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "grid = 7000W export",
+    "props": [{ "p": "topic", "vt": "str" }, { "p": "payload", "v": "7000", "vt": "num" }],
+    "repeat": "", "once": false, "topic": "grid",
+    "x": 250, "y": 280, "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_deficit",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "grid = -2000W (tekort)",
+    "props": [{ "p": "topic", "vt": "str" }, { "p": "payload", "v": "-2000", "vt": "num" }],
+    "repeat": "", "once": false, "topic": "grid",
+    "x": 255, "y": 330, "wires": [["fx_node"]]
   },
   {
     "id": "fx_dbg_cmd",
     "type": "debug",
     "z": "fx_tab",
-    "name": "commands → relais",
-    "active": true,
-    "tosidebar": true,
-    "complete": "payload",
-    "targetType": "msg",
-    "x": 710,
-    "y": 140,
-    "wires": []
+    "name": "commands → relais/lader",
+    "active": true, "tosidebar": true, "complete": "payload", "targetType": "msg",
+    "x": 770, "y": 190, "wires": []
   },
   {
     "id": "fx_dbg_state",
     "type": "debug",
     "z": "fx_tab",
-    "name": "flex state",
-    "active": true,
-    "tosidebar": true,
-    "complete": "payload",
-    "targetType": "msg",
-    "x": 690,
-    "y": 220,
-    "wires": []
+    "name": "flex state (headroom …)",
+    "active": true, "tosidebar": true, "complete": "payload", "targetType": "msg",
+    "x": 760, "y": 250, "wires": []
   }
 ]

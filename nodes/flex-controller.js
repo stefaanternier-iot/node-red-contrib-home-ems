@@ -7,33 +7,37 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
 
-    const assets = flex.parseAssets(config.assets && config.assets.length ? config.assets : flex.DEFAULT_CONFIG.assets);
-    const surplusSource = config.surplusSource || flex.DEFAULT_CONFIG.surplusSource;
-    const tickInterval = Number(config.tickInterval);
+    const num = (v, d) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : d;
+    };
+    const D = flex.DEFAULT_CONFIG;
 
-    // runtime state
-    const socByName = {};
-    const enabledByName = {};
-    const lastStep = {};
-    let surplus = 0;
-    let prodNow = null;
-    let loadNow = null;
-
-    for (const a of assets) socByName[a.name] = a.soc;
-
-    const currentSurplus = () => {
-      if (surplusSource === 'compute' && prodNow != null && loadNow != null) {
-        return Math.max(0, prodNow - loadNow);
-      }
-      return surplus;
+    const assets = flex.parseAssets(config.assets && config.assets.length ? config.assets : D.assets);
+    const cfg = {
+      assets,
+      socMinSteer: num(config.socMinSteer, D.socMinSteer),
+      socHigh: num(config.socHigh, D.socHigh),
+      batteryMaxCharge: num(config.batteryMaxCharge, D.batteryMaxCharge),
+      chargeBand: num(config.chargeBand, D.chargeBand),
+      marginUp: num(config.marginUp, D.marginUp),
+      marginDown: num(config.marginDown, D.marginDown),
+      maxStepW: num(config.maxStepW, D.maxStepW),
+    };
+    const tickInterval = num(config.tickInterval, 5);
+    const vpOf = (name) => {
+      const a = assets.find((x) => x.name === name);
+      return a ? Math.max(1, a.voltage * a.phases) : 230;
     };
 
-    const compute = () =>
-      flex.dispatch(assets, { surplus: currentSurplus(), soc: socByName, enabled: enabledByName, last: lastStep });
+    // runtime inputs + state
+    const inputs = { batteryW: 0, gridW: 0, soc: null, socByName: {}, connected: {}, actual: {}, enabled: {} };
+    let setpoints = {};
+    for (const a of assets) if (a.soc != null) inputs.socByName[a.name] = a.soc;
 
     const emit = (send, incoming) => {
-      const r = compute();
-      for (const c of r.commands) lastStep[c.name] = c.stepIndex; // hysteresis memory
+      const r = flex.regulate({ setpoints }, inputs, cfg);
+      setpoints = r.setpoints;
 
       const base = incoming ? { ...incoming } : {};
       const cmdMsg = { ...base, topic: 'flex/commands', payload: r.commands };
@@ -41,11 +45,14 @@ module.exports = function (RED) {
         ...base,
         topic: 'flex/state',
         payload: {
-          surplus: currentSurplus(),
+          headroom: r.headroom,
+          reserve_charge: r.reserveCharge,
           controllable_power: r.controllablePower,
           firm_wh: r.firmWh,
-          remaining_surplus: r.remainingSurplus,
           tier: r.tier,
+          battery: inputs.batteryW,
+          grid: inputs.gridW,
+          soc: inputs.soc,
           ts: new Date().toISOString(),
         },
       };
@@ -53,9 +60,9 @@ module.exports = function (RED) {
 
       const on = r.commands.filter((c) => c.on).map((c) => `${c.name}:${c.step}`);
       node.status({
-        fill: r.tier > 0 ? 'blue' : 'grey',
+        fill: r.headroom > cfg.marginUp ? 'blue' : r.headroom < -cfg.marginDown ? 'yellow' : 'green',
         shape: 'dot',
-        text: `surplus ${flex.round0(currentSurplus())}W → ${on.length ? on.join(',') : 'idle'} · firm ${(r.firmWh / 1000).toFixed(1)}kWh`,
+        text: `headroom ${r.headroom}W → ${on.length ? on.join(',') : 'idle'} · firm ${(r.firmWh / 1000).toFixed(1)}kWh`,
       });
     };
 
@@ -63,48 +70,57 @@ module.exports = function (RED) {
       send = send || function () { node.send.apply(node, arguments); };
       done = done || function (err) { if (err) node.error(err, msg); };
       const topic = (msg.topic || '').toLowerCase();
+      const p = msg.payload;
       try {
         switch (topic) {
-          case 'surplus':
-            surplus = Number(msg.payload) || 0;
-            emit(send, msg);
+          case 'battery':
+            inputs.batteryW = Number(p) || 0;
             break;
-          case 'production':
-          case 'pv':
-            prodNow = Number(msg.payload);
-            emit(send, msg);
+          case 'grid':
+          case 'meter':
+            inputs.gridW = Number(p) || 0;
             break;
-          case 'load':
-          case 'consumption':
-            loadNow = Number(msg.payload);
-            emit(send, msg);
+          case 'soc':
+            inputs.soc = Number.isFinite(Number(p)) ? Number(p) : null;
             break;
           case 'carsoc':
-          case 'soc': {
-            const p = msg.payload;
+          case 'evsoc': {
             const val = typeof p === 'number' ? p : Number(p && p.soc);
             const name = p && typeof p === 'object' ? p.name : undefined;
             for (const a of assets) {
               if (!a.socDriven) continue;
               if (name && a.name !== name) continue;
-              socByName[a.name] = Number.isFinite(val) ? val : null;
+              inputs.socByName[a.name] = Number.isFinite(val) ? val : null;
             }
-            emit(send, msg);
+            break;
+          }
+          case 'connected':
+          case 'plugged': {
+            if (p && typeof p === 'object' && p.name !== undefined) {
+              const v = p.connected !== undefined ? p.connected : p.plugged !== undefined ? p.plugged : p.value;
+              inputs.connected[p.name] = v === true || v === 'on' || v === 'true' || v === 1 || v === '1';
+            }
+            break;
+          }
+          case 'actual': {
+            // { name, amps } or { name, power } — actual draw of a controllable load
+            if (p && typeof p === 'object' && p.name !== undefined) {
+              const w = p.power !== undefined ? Number(p.power) : Number(p.amps) * vpOf(p.name);
+              inputs.actual[p.name] = Number.isFinite(w) ? w : 0;
+            }
             break;
           }
           case 'enable':
           case 'disable':
-            enabledByName[typeof msg.payload === 'string' ? msg.payload : msg.payload && msg.payload.name] =
-              topic === 'enable';
-            emit(send, msg);
+            inputs.enabled[typeof p === 'string' ? p : p && p.name] = topic === 'enable';
             break;
           case 'tick':
           case '':
           case 'recompute':
           default:
-            emit(send, msg);
             break;
         }
+        emit(send, msg);
         done();
       } catch (err) {
         done(err);
@@ -112,7 +128,7 @@ module.exports = function (RED) {
     });
 
     let timer = null;
-    if (Number.isFinite(tickInterval) && tickInterval > 0) {
+    if (tickInterval > 0) {
       timer = setInterval(() => {
         try {
           emit((...a) => node.send(...a), null);
