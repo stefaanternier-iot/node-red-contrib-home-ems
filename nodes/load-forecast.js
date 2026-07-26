@@ -110,6 +110,25 @@ module.exports = function (RED) {
             break;
           }
 
+          case 'enable':
+          case 'disable': {
+            // toggle any component on/off by name (e.g. pool, a specific car).
+            // payload: the component name (string) or { name }.
+            const on = topic === 'enable';
+            const p = msg.payload;
+            const name = typeof p === 'string' ? p : p && p.name;
+            const idx = components.findIndex((c) => c.name === name);
+            if (idx >= 0) {
+              components[idx].enabled = on;
+              saveCache();
+            } else {
+              node.warn(`load-forecast: ${topic} unknown component "${name}"`);
+            }
+            setStatus();
+            send([currentMsg(msg), forecastMsg(msg)]);
+            break;
+          }
+
           case 'carsoc':
           case 'evsoc': {
             // set the car SoC: { name, soc } for one, or a bare number for all SoC-driven loads

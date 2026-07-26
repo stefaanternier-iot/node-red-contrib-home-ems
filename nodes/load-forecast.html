@@ -25,7 +25,7 @@
       let comps = [];
       try { comps = JSON.parse($('#node-input-components').val() || '[]'); } catch (e) { comps = []; }
 
-      const list = $('#node-input-components-list').css({ 'min-height': '150px' }).editableList({
+      const list = $('#node-input-components-list').css({ 'min-height': '260px' }).editableList({
         addItem: function (row, index, data) {
           row.css({ display: 'flex', gap: '3px', 'align-items': 'center', 'flex-wrap': 'wrap' });
           const inp = (parent, ph, key, w, val) =>
@@ -136,10 +136,14 @@
         battery_charge, battery_discharge }</code>. Load is derived by energy
         balance. You may instead send <code>{ load }</code> directly. Learns from
         each measurement; emits the <b>current</b> output.</dd>
+    <dt>topic: enable / disable <span class="property-type">string</span></dt>
+    <dd>Turn any component on/off by name — <code>msg.payload</code> is the
+        component name (e.g. <code>"zwembad"</code> or <code>"auto 2"</code>).
+        Wire two of these to a Home Assistant switch.</dd>
     <dt>topic: component <span class="property-type">object</span></dt>
     <dd>Steer one load at runtime: <code>{ name, enabled?, power?, soc?,
         socDriven?, socWish?, socMust?, chargeHours?, startHour?, endHour?,
-        kind?, days? }</code>.</dd>
+        kind?, days? }</code>. Adds it if the name is new.</dd>
     <dt>topic: carsoc <span class="property-type">object|number</span></dt>
     <dd>Set an EV's battery SoC: <code>{ name, soc }</code> for one, or a bare
         number for all SoC-driven loads.</dd>
@@ -158,8 +162,11 @@
   Above <b>wish%</b> it is left out of the forecast; between <b>must%</b> and
   wish% it only widens the worst case; below <b>must%</b> it charges for
   <b>chargeHours</b> in the <i>expected</i> load — which makes the battery-planner
-  automatically reserve home-battery energy for the car. The <code>evcharging</code>
-  switch disables all of this (holiday).</p>
+  automatically reserve home-battery energy for the car.</p>
+  <p><b>Multiple cars:</b> add one SoC-driven component per car (each with its own
+  name) and address them individually with <code>carsoc { name, soc }</code> and
+  <code>enable</code>/<code>disable</code>. The <code>evcharging</code> switch
+  turns <i>all</i> SoC-driven loads off at once (holiday).</p>
 
   <h3>Outputs</h3>
   <ol class="node-ports">

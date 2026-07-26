@@ -190,9 +190,10 @@ Estimates and learns your house consumption, and forecasts it as a band.
   learned per hour × week/weekend with an EMA. No double counting.
 - **Forecast** — hourly `best` / `expected` / `worst` (W). Certain components are
   added to all cases; "opportunistic" loads only widen the worst case.
-- **Steer** — at runtime send `topic: component` `{ name, enabled?, power?, soc?,
-  startHour?, endHour?, kind?, days? }` to adjust one load, or `topic: components`
-  to replace the whole list.
+- **Steer** — turn any load on/off by name with `topic: enable` / `topic: disable`
+  (payload = the component name, e.g. `"zwembad"` — wire two to a Home Assistant
+  switch). Or send `topic: component` `{ name, enabled?, power?, soc?, ... }` for a
+  full update (adds it if new), or `topic: components` to replace the whole list.
 
 ### SoC-driven loads (EV)
 
@@ -211,6 +212,9 @@ automatically reserves home-battery energy for the car** — no extra wiring.
 - `topic: carsoc` — set the SoC: `{ name, soc }`, or a bare number for all EVs.
 - `topic: evcharging` — global on/off (wire to a Home Assistant dashboard toggle
   to disable charging while on holiday).
+
+**Multiple cars:** add one SoC-driven component per car, each with its own name,
+and address them individually via `carsoc { name, soc }` and `enable`/`disable`.
 
 Outputs: **current** (`topic "load/current"`, incl. `ev` status + `ev_enabled`)
 and **forecast** (`topic "load"`, buckets with `best`/`expected`/`worst` and a
