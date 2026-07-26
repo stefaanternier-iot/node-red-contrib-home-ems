@@ -41,25 +41,41 @@
     "defaultSpreadFrac": 0.4,
     "forecastHours": 48,
     "tickInterval": 60,
-    "components": "[{\"name\":\"zwembad\",\"power\":1800,\"startHour\":8,\"endHour\":20,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"warm water\",\"power\":1500,\"startHour\":10,\"endHour\":15,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"auto 1\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"enabled\":true},{\"name\":\"auto 2\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"enabled\":true}]",
+    "components": "[{\"name\":\"zwembad\",\"power\":1800,\"startHour\":8,\"endHour\":20,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"warm water\",\"power\":1500,\"startHour\":10,\"endHour\":15,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"ev\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"socDriven\":true,\"socWish\":60,\"socMust\":40,\"chargeHours\":4,\"enabled\":true}]",
     "x": 470,
     "y": 160,
     "wires": [["lf_dbg_current"], ["lf_dbg_forecast"]]
   },
   {
-    "id": "lf_steer",
+    "id": "lf_carsoc",
     "type": "inject",
     "z": "lf_tab",
-    "name": "auto 1 uit",
+    "name": "auto SoC = 35%",
     "props": [
       { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "{\"name\":\"auto 1\",\"enabled\":false}", "vt": "json" }
+      { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":35}", "vt": "json" }
     ],
     "repeat": "",
     "once": false,
-    "topic": "component",
-    "x": 200,
+    "topic": "carsoc",
+    "x": 210,
     "y": 220,
+    "wires": [["lf_node"]]
+  },
+  {
+    "id": "lf_holiday",
+    "type": "inject",
+    "z": "lf_tab",
+    "name": "op reis (EV uit)",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "false", "vt": "bool" }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "evcharging",
+    "x": 210,
+    "y": 280,
     "wires": [["lf_node"]]
   },
   {

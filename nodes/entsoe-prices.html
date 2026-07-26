@@ -13,20 +13,20 @@
       retryMinutes: { value: 15, validate: RED.validators.number() },
       tickInterval: { value: 60, validate: RED.validators.number() },
 
-      energyFactor: { value: 0.102, validate: RED.validators.number() },
-      energyAdder: { value: 1, validate: RED.validators.number() },
-      energyMultiplier: { value: 1.06, validate: RED.validators.number() },
+      energyFactor: { value: 0.1, validate: RED.validators.number() },
+      energyAdder: { value: 0, validate: RED.validators.number() },
+      energyMultiplier: { value: 1, validate: RED.validators.number() },
 
-      netNormal: { value: 6.80, validate: RED.validators.number() },
-      netNight: { value: 5.63, validate: RED.validators.number() },
+      netNormal: { value: 0, validate: RED.validators.number() },
+      netNight: { value: 0, validate: RED.validators.number() },
       useNight: { value: false },
       nightStart: { value: 22, validate: RED.validators.number() },
       nightEnd: { value: 7, validate: RED.validators.number() },
 
-      taxes: { value: 6.7571, validate: RED.validators.number() },
+      taxes: { value: 0, validate: RED.validators.number() },
 
       injectionFactor: { value: 0.1, validate: RED.validators.number() },
-      injectionAdder: { value: -1.188, validate: RED.validators.number() },
+      injectionAdder: { value: 0, validate: RED.validators.number() },
 
       forecastPriceField: { value: 'injectie_cent_kwh' },
       forecastHours: { value: 48, validate: RED.validators.number() }

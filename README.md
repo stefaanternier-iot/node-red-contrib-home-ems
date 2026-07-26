@@ -130,12 +130,16 @@ Each bucket:
 }
 ```
 
-### Cost model (all editable, Belgian / Fluvius-Limburg + Eneco-dynamic defaults)
+### Cost model (all editable)
 
 - **afname** = energy component `(factor × belpex + adder) × multiplier`
   + net tariff (day/night) + fixed taxes/levies.
 - **injectie** = `factor × belpex + adder`.
 - Prices are in **c€/kWh** (1 €/MWh = 0.1 c€/kWh).
+- **Neutral defaults** = the raw market price (`0.1 × belpex_eur_mwh`) with no
+  markups. Plug in your own supplier/grid tariffs. Belgian (Fluvius Limburg +
+  Eneco dynamic) example: `energyFactor 0.102, energyAdder 1, energyMultiplier
+  1.06, netNormal 6.80, netNight 5.63, taxes 6.7571, injectionAdder −1.188`.
 
 ### Token
 
@@ -185,15 +189,32 @@ Estimates and learns your house consumption, and forecasts it as a band.
   subtracted from the measured load first; the remaining residual baseload is
   learned per hour × week/weekend with an EMA. No double counting.
 - **Forecast** — hourly `best` / `expected` / `worst` (W). Certain components are
-  added to all cases; "opportunistic" loads (the cars) only widen the worst case.
-- **Steer** — at runtime send `topic: component` `{ name, enabled?, power?,
+  added to all cases; "opportunistic" loads only widen the worst case.
+- **Steer** — at runtime send `topic: component` `{ name, enabled?, power?, soc?,
   startHour?, endHour?, kind?, days? }` to adjust one load, or `topic: components`
-  to replace the whole list. (Relay/charge-current control based on *surplus*
-  tiers is planned as a separate node combining load + PV.)
+  to replace the whole list.
 
-Outputs: **current** (`topic "load/current"`) and **forecast**
-(`topic "load"`, buckets with `best`/`expected`/`worst` and a `value` = expected).
-See [`examples/load-forecast.json`](examples/load-forecast.json).
+### SoC-driven loads (EV)
+
+Tick **SoC** on a component (e.g. an EV) and feed its battery SoC. It is then
+modulated by two thresholds:
+
+| Car SoC | Tier | Effect |
+|---|---|---|
+| ≥ `socWish` (60%) | idle | left out of the forecast |
+| `socMust` ≤ SoC < `socWish` | wish | worst case only |
+| < `socMust` (40%) | must | added to **expected** for `chargeHours` |
+
+Because a "must" charge lands in the *expected* load, the **battery-planner
+automatically reserves home-battery energy for the car** — no extra wiring.
+
+- `topic: carsoc` — set the SoC: `{ name, soc }`, or a bare number for all EVs.
+- `topic: evcharging` — global on/off (wire to a Home Assistant dashboard toggle
+  to disable charging while on holiday).
+
+Outputs: **current** (`topic "load/current"`, incl. `ev` status + `ev_enabled`)
+and **forecast** (`topic "load"`, buckets with `best`/`expected`/`worst` and a
+`value` = expected). See [`examples/load-forecast.json`](examples/load-forecast.json).
 
 ## Composing the nodes
 

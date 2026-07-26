@@ -69,13 +69,25 @@ test('parsePublication aggregates sub-hourly to hourly average', () => {
   assert.equal(hourly[0].belpex_eur_mwh, 250); // avg of the 4 quarters
 });
 
-test('costModel matches the Belgian defaults', () => {
+test('costModel neutral defaults = raw market price (c€/kWh)', () => {
   const cm = entsoe.costModel(100, {}, false);
   assert.equal(cm.belpex_cent_kwh, 10);
+  assert.equal(cm.energy_cent_kwh, 10); // (0.1*100+0)*1
+  assert.equal(cm.net_cent_kwh, 0);
+  assert.equal(cm.taxes_cent_kwh, 0);
+  assert.equal(cm.afname_cent_kwh, 10);
+  assert.equal(cm.injectie_cent_kwh, 10); // 0.1*100
+});
+
+test('costModel with the Belgian (Fluvius/Eneco) preset', () => {
+  const be = {
+    energyFactor: 0.102, energyAdder: 1, energyMultiplier: 1.06,
+    netNormal: 6.8, netNight: 5.63, taxes: 6.7571,
+    injectionFactor: 0.1, injectionAdder: -1.188,
+  };
+  const cm = entsoe.costModel(100, be, false);
   assert.equal(cm.energy_cent_kwh, 11.872); // (0.102*100+1)*1.06
-  assert.equal(cm.net_cent_kwh, 6.8);
-  assert.equal(cm.taxes_cent_kwh, 6.7571);
-  assert.equal(cm.afname_cent_kwh, 25.4291);
+  assert.equal(cm.afname_cent_kwh, 25.4291); // 11.872 + 6.8 + 6.7571
   assert.equal(cm.injectie_cent_kwh, 8.812); // 0.1*100 - 1.188
 });
 
@@ -83,8 +95,8 @@ test('night net tariff applies within the window', () => {
   assert.equal(entsoe.inNightWindow(23, 22, 7), true);
   assert.equal(entsoe.inNightWindow(6, 22, 7), true);
   assert.equal(entsoe.inNightWindow(12, 22, 7), false);
-  const day = entsoe.costModel(100, { useNight: true }, false);
-  const night = entsoe.costModel(100, { useNight: true }, true);
+  const day = entsoe.costModel(100, { netNormal: 6.8, netNight: 5.63 }, false);
+  const night = entsoe.costModel(100, { netNormal: 6.8, netNight: 5.63 }, true);
   assert.equal(day.net_cent_kwh, 6.8);
   assert.equal(night.net_cent_kwh, 5.63);
 });
