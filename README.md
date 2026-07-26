@@ -224,13 +224,27 @@ Dispatches controllable loads against the available surplus.
   surplus can afford (hysteresis avoids flapping). A critically-low EV
   (`soc < socMust`) is **force-run** even without surplus; above `socWish` it is
   left off.
-- **Inputs** — `topic: surplus` (W, e.g. your grid-export sensor) or
-  `production` + `load` when computing surplus; `topic: carsoc` `{ name, soc }`;
+- **Supplying the surplus — two ways** (pick one in the config):
+  - **from input** — you compute the surplus and send `topic: surplus` (W).
+  - **compute** — you send the current `topic: production` (PV, W) and
+    `topic: load` (house load, W) separately; the node computes
+    `surplus = max(0, production − load)`.
+
+  Feed **actual PV production** on `production`, and the **`intrinsic_load`** from
+  `load-forecast` on `load`. Other inputs: `topic: carsoc` `{ name, soc }`,
   `topic: enable`/`disable`.
 - **Outputs** — **commands** (`topic "flex/commands"`: per-asset
   `{ name, on, step, power, reason }` → wire to your relays/charger) and **state**
   (`topic "flex/state"`: `controllable_power`, `firm_wh`, `remaining_surplus`,
   `tier`).
+
+> **Surplus is excess PV, not grid export.** Grid export also contains any
+> deliberate battery discharge (when the planner sells at a good price). Feeding
+> grid export here would switch loads on and drain the very battery you are
+> selling. Deriving surplus from `PV − load` excludes the battery, so planner
+> injection never appears as surplus. Example: PV 3000W, house 1000W, planner
+> selling 2500W → grid export is 4500W, but the real flex surplus is only
+> `3000 − 1000 = 2000W`.
 
 See [`examples/flex-controller.json`](examples/flex-controller.json).
 

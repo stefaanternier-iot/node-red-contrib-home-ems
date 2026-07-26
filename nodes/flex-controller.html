@@ -46,10 +46,16 @@
   </div>
   <div class="form-row">
     <label for="node-input-surplusSource"><i class="fa fa-bolt"></i> Surplus</label>
-    <select id="node-input-surplusSource" style="width:220px">
-      <option value="input">from input (topic surplus)</option>
-      <option value="compute">compute (production − load)</option>
+    <select id="node-input-surplusSource" style="width:240px">
+      <option value="input">from input — you send topic surplus</option>
+      <option value="compute">compute — you send production + load</option>
     </select>
+  </div>
+  <div class="form-tips" style="margin-top:0">
+    Either compute the surplus yourself and send <code>surplus</code> (W), or
+    send <code>production</code> (PV) and <code>load</code> separately and let the
+    node compute <code>surplus = max(0, production − load)</code>. Surplus is
+    excess <b>PV</b> — never your grid-export sensor.
   </div>
   <div class="form-row">
     <label for="node-input-tickInterval"><i class="fa fa-heartbeat"></i> Tick</label>
@@ -78,14 +84,34 @@
   affordable power <b>step</b> with hysteresis. A critically-low EV is force-run
   (firm demand) and its remaining energy is reported for the planner to reserve.</p>
 
+  <h3>Supplying the surplus — two ways</h3>
+  <p>Set <b>Surplus</b> in the config to one of:</p>
+  <ul>
+    <li><b>from input</b> — you compute the surplus and send it on
+        <code>topic: surplus</code> (a W number).</li>
+    <li><b>compute</b> — you send the current <code>production</code> (PV, W) and
+        <code>load</code> (house load, W) separately, and the node computes
+        <code>surplus = max(0, production − load)</code>.</li>
+  </ul>
+  <p><b>Surplus is excess PV, not grid export.</b> Grid export also contains any
+  deliberate battery discharge — e.g. when the battery-planner is selling at a
+  good price. If you fed grid export here, the controller would switch loads on
+  and drain the very battery you are selling. Deriving surplus from
+  <code>PV − load</code> excludes the battery, so planner injection never appears
+  as surplus.</p>
+
   <h3>Input (single, topic-routed)</h3>
   <dl class="message-properties">
     <dt>topic: surplus <span class="property-type">number</span></dt>
-    <dd>Current available surplus (W) — e.g. your grid-export sensor. Used when
-        <i>Surplus</i> = "from input".</dd>
-    <dt>topic: production / load <span class="property-type">number</span></dt>
-    <dd>Current production / intrinsic load (W). Used when <i>Surplus</i> =
-        "compute" (surplus = production − load).</dd>
+    <dd>Current available surplus in W = excess PV, e.g.
+        <code>max(0, PV − house load)</code>. Used in "from input" mode.
+        <b>Not</b> a grid-export sensor.</dd>
+    <dt>topic: production <span class="property-type">number</span></dt>
+    <dd>Current <b>PV production</b> (W). Used in "compute" mode.</dd>
+    <dt>topic: load <span class="property-type">number</span></dt>
+    <dd>Current house <b>load</b> (W). Used in "compute" mode — best feed the
+        <code>intrinsic_load</code> from <b>load-forecast</b> (it excludes the
+        controllable loads themselves).</dd>
     <dt>topic: carsoc <span class="property-type">object|number</span></dt>
     <dd>EV battery SoC: <code>{ name, soc }</code>, or a bare number for all.</dd>
     <dt>topic: enable / disable <span class="property-type">string</span></dt>

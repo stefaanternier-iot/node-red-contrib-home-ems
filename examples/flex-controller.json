@@ -4,14 +4,14 @@
     "type": "tab",
     "label": "Flex controller",
     "disabled": false,
-    "info": "Dispatch controllable loads (EV, heat pump) against surplus.\n\nSet a surplus (W), give the EV a SoC, and watch the commands + state."
+    "info": "Dispatch controllable loads (EV, heat pump) against surplus.\n\nTwo ways to supply the surplus:\n- compute mode (this demo): send production (PV) + load separately; the node computes surplus = max(0, production - load).\n- input mode: send topic 'surplus' (W) yourself.\n\nSurplus is EXCESS PV, never grid export."
   },
   {
     "id": "fx_node",
     "type": "flex-controller",
     "z": "fx_tab",
     "name": "",
-    "surplusSource": "input",
+    "surplusSource": "compute",
     "tickInterval": 30,
     "assets": "[\n  {\n    \"name\": \"ev\",\n    \"priority\": 1,\n    \"steps\": [{\"label\":\"7A\",\"power\":1600},{\"label\":\"15A\",\"power\":3450}],\n    \"socDriven\": true,\n    \"socWish\": 60,\n    \"socMust\": 40,\n    \"capacityWh\": 60000,\n    \"targetSoc\": 80,\n    \"hysteresis\": 300,\n    \"enabled\": true\n  },\n  {\n    \"name\": \"warmtepomp\",\n    \"priority\": 2,\n    \"steps\": [{\"label\":\"boost\",\"power\":1500}],\n    \"hysteresis\": 300,\n    \"enabled\": true\n  }\n]",
     "x": 470,
@@ -19,20 +19,54 @@
     "wires": [["fx_dbg_cmd"], ["fx_dbg_state"]]
   },
   {
+    "id": "fx_production",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "PV production = 3000W",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "3000", "vt": "num" }
+    ],
+    "repeat": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "production",
+    "x": 240,
+    "y": 80,
+    "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_load",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "house load = 1000W",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "1000", "vt": "num" }
+    ],
+    "repeat": "",
+    "once": true,
+    "onceDelay": 1.5,
+    "topic": "load",
+    "x": 240,
+    "y": 120,
+    "wires": [["fx_node"]]
+  },
+  {
     "id": "fx_surplus",
     "type": "inject",
     "z": "fx_tab",
-    "name": "surplus = 4000W",
+    "name": "surplus = 4000W (input-modus)",
+    "info": "Only used when the node's Surplus = 'from input'. Ignored in compute mode.",
     "props": [
       { "p": "topic", "vt": "str" },
       { "p": "payload", "v": "4000", "vt": "num" }
     ],
     "repeat": "",
-    "once": true,
-    "onceDelay": 1,
+    "once": false,
     "topic": "surplus",
-    "x": 220,
-    "y": 120,
+    "x": 260,
+    "y": 340,
     "wires": [["fx_node"]]
   },
   {
