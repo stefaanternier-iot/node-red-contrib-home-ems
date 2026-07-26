@@ -42,5 +42,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/stefaanternier-iot/node-red-contrib-home-ems.git"
+  },
+  "homepage": "https://github.com/stefaanternier-iot/node-red-contrib-home-ems#readme",
+  "bugs": {
+    "url": "https://github.com/stefaanternier-iot/node-red-contrib-home-ems/issues"
   }
 }
