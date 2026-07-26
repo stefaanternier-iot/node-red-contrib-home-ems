@@ -1,0 +1,68 @@
+[
+  {
+    "id": "pv_tab",
+    "type": "tab",
+    "label": "PV forecast",
+    "disabled": false,
+    "info": "PV production forecast for an east-west array (2 strings).\n\nSet your latitude/longitude and per-string tilt/azimuth/kWp on the node."
+  },
+  {
+    "id": "pv_node",
+    "type": "pv-forecast",
+    "z": "pv_tab",
+    "name": "east-west",
+    "provider": "open-meteo",
+    "latitude": 50.85,
+    "longitude": 4.35,
+    "planes": "[{\"name\":\"oost\",\"tilt\":35,\"azimuth\":-90,\"kwp\":2.5},{\"name\":\"west\",\"tilt\":35,\"azimuth\":90,\"kwp\":2.5}]",
+    "systemEfficiency": 0.9,
+    "inverterAcMax": 0,
+    "refreshHours": 3,
+    "retryMinutes": 15,
+    "forecastDays": 3,
+    "forecastHours": 48,
+    "tickInterval": 300,
+    "x": 220,
+    "y": 160,
+    "wires": [["pv_dbg_current"], ["pv_dbg_forecast"]]
+  },
+  {
+    "id": "pv_refresh",
+    "type": "inject",
+    "z": "pv_tab",
+    "name": "force refresh",
+    "props": [{ "p": "topic", "vt": "str" }],
+    "repeat": "",
+    "once": false,
+    "topic": "refresh",
+    "x": 210,
+    "y": 100,
+    "wires": [["pv_node"]]
+  },
+  {
+    "id": "pv_dbg_current",
+    "type": "debug",
+    "z": "pv_tab",
+    "name": "current production",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 470,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "pv_dbg_forecast",
+    "type": "debug",
+    "z": "pv_tab",
+    "name": "forecast (48h)",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 460,
+    "y": 200,
+    "wires": []
+  }
+]

@@ -1,0 +1,91 @@
+[
+  {
+    "id": "lf_tab",
+    "type": "tab",
+    "label": "Load forecast",
+    "disabled": false,
+    "info": "Measure load from inverter power streams, learn a baseload profile and forecast consumption (best/expected/worst)."
+  },
+  {
+    "id": "lf_measure_src",
+    "type": "function",
+    "z": "lf_tab",
+    "name": "demo power streams",
+    "func": "// Replace with your real inverter power sensors (W).\nmsg.topic = 'measure';\nmsg.payload = {\n  pv: 4000,\n  grid_import: 0,\n  grid_export: 1500,\n  battery_charge: 500,\n  battery_discharge: 0\n};\nreturn msg;",
+    "outputs": 1,
+    "x": 210,
+    "y": 160,
+    "wires": [["lf_node"]]
+  },
+  {
+    "id": "lf_measure_tick",
+    "type": "inject",
+    "z": "lf_tab",
+    "name": "every 30s",
+    "props": [],
+    "repeat": "30",
+    "once": true,
+    "onceDelay": 1,
+    "x": 190,
+    "y": 100,
+    "wires": [["lf_measure_src"]]
+  },
+  {
+    "id": "lf_node",
+    "type": "load-forecast",
+    "z": "lf_tab",
+    "name": "",
+    "alpha": 0.2,
+    "bandK": 1.5,
+    "defaultBaseload": 300,
+    "defaultSpreadFrac": 0.4,
+    "forecastHours": 48,
+    "tickInterval": 60,
+    "components": "[{\"name\":\"zwembad\",\"power\":1800,\"startHour\":8,\"endHour\":20,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"warm water\",\"power\":1500,\"startHour\":10,\"endHour\":15,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"auto 1\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"enabled\":true},{\"name\":\"auto 2\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"enabled\":true}]",
+    "x": 470,
+    "y": 160,
+    "wires": [["lf_dbg_current"], ["lf_dbg_forecast"]]
+  },
+  {
+    "id": "lf_steer",
+    "type": "inject",
+    "z": "lf_tab",
+    "name": "auto 1 uit",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "{\"name\":\"auto 1\",\"enabled\":false}", "vt": "json" }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "component",
+    "x": 200,
+    "y": 220,
+    "wires": [["lf_node"]]
+  },
+  {
+    "id": "lf_dbg_current",
+    "type": "debug",
+    "z": "lf_tab",
+    "name": "current load",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 700,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "lf_dbg_forecast",
+    "type": "debug",
+    "z": "lf_tab",
+    "name": "forecast band",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 700,
+    "y": 200,
+    "wires": []
+  }
+]

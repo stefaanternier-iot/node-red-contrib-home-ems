@@ -1,0 +1,182 @@
+<script type="text/javascript">
+  RED.nodes.registerType('entsoe-prices', {
+    category: 'energy',
+    color: '#7fc6e8',
+    defaults: {
+      name: { value: '' },
+
+      inDomain: { value: '10YBE----------2', required: true },
+      documentType: { value: 'A44' },
+      processType: { value: 'A01' },
+      apiBase: { value: 'https://web-api.tp.entsoe.eu/api' },
+      tomorrowAfterHour: { value: 13, validate: RED.validators.number() },
+      retryMinutes: { value: 15, validate: RED.validators.number() },
+      tickInterval: { value: 60, validate: RED.validators.number() },
+
+      energyFactor: { value: 0.102, validate: RED.validators.number() },
+      energyAdder: { value: 1, validate: RED.validators.number() },
+      energyMultiplier: { value: 1.06, validate: RED.validators.number() },
+
+      netNormal: { value: 6.80, validate: RED.validators.number() },
+      netNight: { value: 5.63, validate: RED.validators.number() },
+      useNight: { value: false },
+      nightStart: { value: 22, validate: RED.validators.number() },
+      nightEnd: { value: 7, validate: RED.validators.number() },
+
+      taxes: { value: 6.7571, validate: RED.validators.number() },
+
+      injectionFactor: { value: 0.1, validate: RED.validators.number() },
+      injectionAdder: { value: -1.188, validate: RED.validators.number() },
+
+      forecastPriceField: { value: 'injectie_cent_kwh' },
+      forecastHours: { value: 48, validate: RED.validators.number() }
+    },
+    credentials: {
+      token: { type: 'password' }
+    },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ['current', 'forecast'],
+    icon: 'font-awesome/fa-euro',
+    label: function () {
+      return this.name || 'entsoe prices';
+    },
+    oneditprepare: function () {
+      const toggleNight = () => {
+        $('.ep-night').toggle($('#node-input-useNight').is(':checked'));
+      };
+      $('#node-input-useNight').on('change', toggleNight);
+      toggleNight();
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="entsoe-prices">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+
+  <hr>
+  <h4>ENTSO-E API</h4>
+  <div class="form-row">
+    <label for="node-input-token"><i class="fa fa-key"></i> Token</label>
+    <input type="password" id="node-input-token" placeholder="securityToken (or set ENTSOE_TOKEN env)">
+  </div>
+  <div class="form-row">
+    <label for="node-input-inDomain"><i class="fa fa-globe"></i> Bidding zone</label>
+    <input type="text" id="node-input-inDomain" style="width:200px" placeholder="EIC code, e.g. 10YBE----------2">
+  </div>
+  <div class="form-row">
+    <label for="node-input-tomorrowAfterHour"><i class="fa fa-clock-o"></i> Tomorrow after</label>
+    <input type="number" id="node-input-tomorrowAfterHour" style="width:70px"> h
+    <span style="color:#888">only fetch tomorrow's prices after this local hour</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-retryMinutes"><i class="fa fa-refresh"></i> Retry every</label>
+    <input type="number" id="node-input-retryMinutes" style="width:70px"> min
+    <span style="color:#888">min gap between fetch attempts</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-tickInterval"><i class="fa fa-heartbeat"></i> Tick</label>
+    <input type="number" id="node-input-tickInterval" style="width:70px"> s
+    <span style="color:#888">internal emit/poll interval (0 = input-driven only)</span>
+  </div>
+
+  <hr>
+  <h4>Consumption price (afname, c€/kWh)</h4>
+  <div class="form-row">
+    <label><i class="fa fa-calculator"></i> Energy</label>
+    (<input type="number" step="any" id="node-input-energyFactor" style="width:70px">
+    × belpex +
+    <input type="number" step="any" id="node-input-energyAdder" style="width:60px">)
+    ×
+    <input type="number" step="any" id="node-input-energyMultiplier" style="width:60px">
+  </div>
+  <div class="form-row">
+    <label for="node-input-netNormal"><i class="fa fa-plug"></i> Net (day)</label>
+    <input type="number" step="any" id="node-input-netNormal" style="width:80px">
+  </div>
+  <div class="form-row">
+    <label for="node-input-taxes"><i class="fa fa-university"></i> Taxes/levies</label>
+    <input type="number" step="any" id="node-input-taxes" style="width:80px">
+    <span style="color:#888">sum of fixed levies (accijns + bijdrage + …)</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-useNight" style="width:auto">
+      <input type="checkbox" id="node-input-useNight" style="width:auto;vertical-align:top">
+      Use night net tariff
+    </label>
+  </div>
+  <div class="form-row ep-night">
+    <label for="node-input-netNight"><i class="fa fa-moon-o"></i> Net (night)</label>
+    <input type="number" step="any" id="node-input-netNight" style="width:80px">
+    from <input type="number" id="node-input-nightStart" style="width:50px">h
+    to <input type="number" id="node-input-nightEnd" style="width:50px">h
+  </div>
+
+  <hr>
+  <h4>Injection price (injectie, c€/kWh)</h4>
+  <div class="form-row">
+    <label><i class="fa fa-calculator"></i> Injection</label>
+    <input type="number" step="any" id="node-input-injectionFactor" style="width:70px">
+    × belpex +
+    <input type="number" step="any" id="node-input-injectionAdder" style="width:80px">
+  </div>
+
+  <hr>
+  <h4>Forecast output</h4>
+  <div class="form-row">
+    <label for="node-input-forecastPriceField"><i class="fa fa-sign-out"></i> value =</label>
+    <select id="node-input-forecastPriceField" style="width:200px">
+      <option value="injectie_cent_kwh">injectie_cent_kwh</option>
+      <option value="afname_cent_kwh">afname_cent_kwh</option>
+      <option value="belpex_cent_kwh">belpex_cent_kwh</option>
+      <option value="belpex_eur_mwh">belpex_eur_mwh</option>
+    </select>
+    <span style="color:#888">the field the planner reads</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-forecastHours"><i class="fa fa-clock-o"></i> Hours</label>
+    <input type="number" id="node-input-forecastHours" style="width:70px">
+    <span style="color:#888">how many upcoming hours to emit</span>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="entsoe-prices">
+  <p>Fetches ENTSO-E day-ahead prices, applies a configurable cost model
+  (consumption &amp; injection price) and emits the current price plus a forecast
+  for the coming hours. The API is called sparingly and results are cached to
+  disk so restarts don't re-fetch.</p>
+
+  <h3>Input (single, topic-routed)</h3>
+  <dl class="message-properties">
+    <dt>topic: tick / poll / (empty)</dt>
+    <dd>Maybe fetch (only if today is missing, or after the cutoff hour while
+        tomorrow is missing), then emit.</dd>
+    <dt>topic: refresh / fetch</dt>
+    <dd>Force an API call, then emit.</dd>
+    <dt>topic: emit</dt>
+    <dd>Emit from cache only — never calls the API.</dd>
+  </dl>
+  <p>You can also leave the input unwired and rely on the internal <b>Tick</b>
+  interval.</p>
+
+  <h3>Outputs</h3>
+  <ol class="node-ports">
+    <li><b>current</b> — <code>msg.topic = "price/current"</code>, payload is the
+        bucket for the current hour (afname/injectie/belpex + breakdown).</li>
+    <li><b>forecast</b> — <code>msg.topic = "prices"</code>, payload is an array of
+        upcoming hourly buckets, each with a <code>value</code> field. Wire this
+        straight into <b>battery-planner</b> (its default reads <code>value</code>).</li>
+  </ol>
+
+  <h3>Cost model</h3>
+  <p>afname = energy component + net tariff + taxes; injection = own formula.
+  All coefficients are editable, with Belgian (Fluvius Limburg / Eneco dynamic)
+  defaults. Prices are in <b>c€/kWh</b> (1 €/MWh = 0.1 c€/kWh).</p>
+
+  <h3>Token</h3>
+  <p>Set your ENTSO-E <i>securityToken</i> on the node, or via the
+  <code>ENTSOE_TOKEN</code> environment variable.</p>
+</script>

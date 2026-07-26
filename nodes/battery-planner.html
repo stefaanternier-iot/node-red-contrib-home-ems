@@ -1,0 +1,220 @@
+<script type="text/javascript">
+  RED.nodes.registerType('battery-planner', {
+    category: 'energy',
+    color: '#a6d996',
+    defaults: {
+      name: { value: '' },
+
+      minSoc: { value: 20, required: true, validate: RED.validators.number() },
+      resumeSoc: { value: 40, required: true, validate: RED.validators.number() },
+      dischargePower: { value: 2500, required: true, validate: RED.validators.number() },
+
+      enableThreshold: { value: true },
+      priceThreshold: { value: 0.30, validate: RED.validators.number() },
+
+      enableRank: { value: true },
+      rankMode: { value: 'topN' },
+      topNHours: { value: 4, validate: RED.validators.number() },
+      percentile: { value: 80, validate: RED.validators.number() },
+      forecastWindow: { value: 24, validate: RED.validators.number() },
+
+      combine: { value: 'and' },
+
+      useNetForecast: { value: true },
+      batteryCapacityWh: { value: 10000, validate: RED.validators.number() },
+      netHorizonHours: { value: 12, validate: RED.validators.number() },
+      loadField: { value: 'expected' },
+
+      timeField: { value: 'start' },
+      valueField: { value: 'value' },
+      outputProperty: { value: 'payload' },
+      emitOnChange: { value: true }
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'font-awesome/fa-battery-three-quarters',
+    label: function () {
+      return this.name || 'battery planner';
+    },
+    oneditprepare: function () {
+      const toggleRank = () => {
+        const mode = $('#node-input-rankMode').val();
+        $('.bp-topn').toggle(mode === 'topN');
+        $('.bp-pct').toggle(mode === 'percentile');
+      };
+      $('#node-input-rankMode').on('change', toggleRank);
+      toggleRank();
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="battery-planner">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+
+  <hr>
+  <h4>State of charge protection</h4>
+  <div class="form-row">
+    <label for="node-input-minSoc"><i class="fa fa-battery-empty"></i> Min SoC (%)</label>
+    <input type="number" id="node-input-minSoc" style="width:100px">
+    <span style="color:#888">force self-use below this</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-resumeSoc"><i class="fa fa-battery-half"></i> Resume SoC (%)</label>
+    <input type="number" id="node-input-resumeSoc" style="width:100px">
+    <span style="color:#888">stay in self-use until back at this level</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-dischargePower"><i class="fa fa-bolt"></i> Discharge (W)</label>
+    <input type="number" id="node-input-dischargePower" style="width:100px">
+    <span style="color:#888">setpoint used while injecting</span>
+  </div>
+
+  <hr>
+  <h4>Injection strategy</h4>
+  <div class="form-row">
+    <label for="node-input-enableThreshold" style="width:auto">
+      <input type="checkbox" id="node-input-enableThreshold" style="width:auto;vertical-align:top">
+      Price threshold
+    </label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-priceThreshold"><i class="fa fa-eur"></i> Threshold</label>
+    <input type="number" step="0.01" id="node-input-priceThreshold" style="width:100px">
+    <span style="color:#888">inject when price ≥ this (same unit as forecast)</span>
+  </div>
+
+  <div class="form-row">
+    <label for="node-input-enableRank" style="width:auto">
+      <input type="checkbox" id="node-input-enableRank" style="width:auto;vertical-align:top">
+      Rank within forecast
+    </label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-rankMode"><i class="fa fa-sort"></i> Rank by</label>
+    <select id="node-input-rankMode" style="width:150px">
+      <option value="topN">Top-N hours</option>
+      <option value="percentile">Percentile</option>
+    </select>
+  </div>
+  <div class="form-row bp-topn">
+    <label for="node-input-topNHours"><i class="fa fa-list-ol"></i> Top N hours</label>
+    <input type="number" id="node-input-topNHours" style="width:100px">
+    <span style="color:#888">inject during the N most expensive hours</span>
+  </div>
+  <div class="form-row bp-pct">
+    <label for="node-input-percentile"><i class="fa fa-percent"></i> Percentile</label>
+    <input type="number" id="node-input-percentile" style="width:100px">
+    <span style="color:#888">inject when price ≥ this percentile</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-forecastWindow"><i class="fa fa-clock-o"></i> Window (h)</label>
+    <input type="number" id="node-input-forecastWindow" style="width:100px">
+    <span style="color:#888">look-ahead horizon for ranking</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-combine"><i class="fa fa-code-fork"></i> Combine</label>
+    <select id="node-input-combine" style="width:150px">
+      <option value="and">AND (both must hold)</option>
+      <option value="or">OR (either holds)</option>
+    </select>
+  </div>
+
+  <hr>
+  <h4>Net forecast reserve</h4>
+  <div class="form-row">
+    <label for="node-input-useNetForecast" style="width:auto">
+      <input type="checkbox" id="node-input-useNetForecast" style="width:auto;vertical-align:top">
+      Reserve SoC for expected deficit (needs production + load inputs)
+    </label>
+  </div>
+  <div class="form-row">
+    <label for="node-input-batteryCapacityWh"><i class="fa fa-battery-full"></i> Capacity</label>
+    <input type="number" id="node-input-batteryCapacityWh" style="width:100px"> Wh
+    <span style="color:#888">usable battery energy</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-netHorizonHours"><i class="fa fa-clock-o"></i> Horizon</label>
+    <input type="number" id="node-input-netHorizonHours" style="width:70px"> h
+    <span style="color:#888">look-ahead for the deficit to reserve</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-loadField"><i class="fa fa-home"></i> Load field</label>
+    <select id="node-input-loadField" style="width:130px">
+      <option value="expected">expected</option>
+      <option value="worst">worst (conservative)</option>
+      <option value="best">best</option>
+    </select>
+  </div>
+
+  <hr>
+  <h4>I/O</h4>
+  <div class="form-row">
+    <label for="node-input-timeField"><i class="fa fa-clock-o"></i> Time field</label>
+    <input type="text" id="node-input-timeField" style="width:120px">
+    <span style="color:#888">key in each price entry</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-valueField"><i class="fa fa-eur"></i> Price field</label>
+    <input type="text" id="node-input-valueField" style="width:120px">
+  </div>
+  <div class="form-row">
+    <label for="node-input-outputProperty"><i class="fa fa-sign-out"></i> Output</label>
+    <input type="text" id="node-input-outputProperty" style="width:120px">
+    <span style="color:#888">msg property to set</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-emitOnChange" style="width:auto">
+      <input type="checkbox" id="node-input-emitOnChange" style="width:auto;vertical-align:top">
+      Only emit when mode changes
+    </label>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="battery-planner">
+  <p>Plans home-battery dispatch: decides whether the battery should run in
+  <b>self-use</b> or <b>passive</b> mode (discharge to grid / inject) based on a
+  dynamic price forecast and the battery state of charge.</p>
+
+  <h3>Inputs</h3>
+  <p>A single input, routed by <code>msg.topic</code>:</p>
+  <dl class="message-properties">
+    <dt>topic: prices <span class="property-type">array</span></dt>
+    <dd>Price forecast for the next 24–48h. Array of objects; time/price field
+        names are configurable (defaults <code>start</code> / <code>value</code>).</dd>
+    <dt>topic: soc <span class="property-type">number</span></dt>
+    <dd>Current battery state of charge in percent, in <code>msg.payload</code>.</dd>
+    <dt>topic: production <span class="property-type">array</span></dt>
+    <dd>PV production forecast (from <b>pv-forecast</b>). Used for the net reserve.</dd>
+    <dt>topic: load <span class="property-type">array</span></dt>
+    <dd>Load forecast (from <b>load-forecast</b>). Used for the net reserve.</dd>
+    <dt>topic: tick <span class="property-type">any</span></dt>
+    <dd>Recompute the decision with the stored inputs (e.g. every minute).</dd>
+  </dl>
+
+  <h3>Net forecast reserve</h3>
+  <p>When production &amp; load forecasts are provided, the planner sums the
+  expected <b>deficit</b> (load − production) over the horizon and raises the
+  injection floor by that energy (as a % of battery capacity). So it will not
+  sell energy it expects to need soon, and injects freely when a surplus is
+  coming. Disable to ignore the forecasts.</p>
+
+  <h3>Output</h3>
+  <p>Sets the configured property (default <code>msg.payload</code>) to:</p>
+  <pre>{
+  "mode": "self_use" | "passive",
+  "setpoint": 0 | -2500,   // watts, negative = discharge/inject
+  "injecting": false,
+  "soc": 55,
+  "price": 0.34,
+  "reason": "…"
+}</pre>
+
+  <h3>Logic</h3>
+  <p>Below <b>Min SoC</b> the node forces self-use and stays there until SoC
+  recovers to <b>Resume SoC</b> (hysteresis). Above that, it injects when the
+  price is favourable per the enabled strategy (threshold and/or rank),
+  combined with AND/OR.</p>
+</script>

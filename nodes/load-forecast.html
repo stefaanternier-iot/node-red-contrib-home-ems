@@ -1,0 +1,149 @@
+<script type="text/javascript">
+  RED.nodes.registerType('load-forecast', {
+    category: 'energy',
+    color: '#e8a06f',
+    defaults: {
+      name: { value: '' },
+      alpha: { value: 0.2, validate: RED.validators.number() },
+      bandK: { value: 1.5, validate: RED.validators.number() },
+      defaultBaseload: { value: 300, validate: RED.validators.number() },
+      defaultSpreadFrac: { value: 0.4, validate: RED.validators.number() },
+      forecastHours: { value: 48, validate: RED.validators.number() },
+      tickInterval: { value: 60, validate: RED.validators.number() },
+      components: {
+        value: '[{"name":"zwembad","power":1800,"startHour":8,"endHour":20,"days":"all","kind":"certain","enabled":true},{"name":"warm water","power":1500,"startHour":10,"endHour":15,"days":"all","kind":"certain","enabled":true},{"name":"verwarming","power":2000,"startHour":6,"endHour":22,"days":"all","kind":"certain","enabled":false},{"name":"auto 1","power":3680,"startHour":0,"endHour":24,"days":"all","kind":"opportunistic","enabled":true},{"name":"auto 2","power":3680,"startHour":0,"endHour":24,"days":"all","kind":"opportunistic","enabled":true}]'
+      }
+    },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ['current', 'forecast'],
+    icon: 'font-awesome/fa-home',
+    label: function () {
+      return this.name || 'load forecast';
+    },
+    oneditprepare: function () {
+      let comps = [];
+      try { comps = JSON.parse($('#node-input-components').val() || '[]'); } catch (e) { comps = []; }
+
+      const list = $('#node-input-components-list').css({ 'min-height': '150px' }).editableList({
+        addItem: function (row, index, data) {
+          row.css({ display: 'flex', gap: '3px', 'align-items': 'center', 'flex-wrap': 'wrap' });
+          const inp = (ph, key, w) =>
+            $('<input/>', { type: 'text', placeholder: ph, style: 'width:' + w })
+              .val(data[key] !== undefined ? data[key] : '').appendTo(row).data('key', key);
+          const chk = $('<input/>', { type: 'checkbox' }).prop('checked', data.enabled !== false).appendTo(row).data('key', 'enabled');
+          inp('name', 'name', '70px');
+          inp('watt', 'power', '50px');
+          $('<span>W</span>').appendTo(row);
+          inp('van', 'startHour', '38px');
+          $('<span>–</span>').appendTo(row);
+          inp('tot', 'endHour', '38px');
+          $('<span>u</span>').appendTo(row);
+          const days = $('<select/>', { style: 'width:70px' }).appendTo(row).data('key', 'days');
+          ['all', 'week', 'weekend'].forEach((d) => days.append($('<option/>').val(d).text(d)));
+          days.val(data.days || 'all');
+          const kind = $('<select/>', { style: 'width:105px' }).appendTo(row).data('key', 'kind');
+          [['certain', 'zeker'], ['opportunistic', 'opportuun']].forEach((k) => kind.append($('<option/>').val(k[0]).text(k[1])));
+          kind.val(data.kind || 'certain');
+        },
+        removable: true,
+        sortable: true
+      });
+      comps.forEach((c) => list.editableList('addItem', c));
+
+      this._serialize = () => {
+        const items = [];
+        $('#node-input-components-list').editableList('items').each(function () {
+          const row = $(this), obj = {};
+          row.find('input,select').each(function () {
+            const k = $(this).data('key');
+            if (!k) return;
+            if (k === 'enabled') obj[k] = $(this).is(':checked');
+            else if (k === 'name' || k === 'days' || k === 'kind') obj[k] = $(this).val();
+            else obj[k] = Number($(this).val());
+          });
+          if (obj.name) items.push(obj);
+        });
+        return JSON.stringify(items);
+      };
+    },
+    oneditsave: function () {
+      if (this._serialize) $('#node-input-components').val(this._serialize());
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="load-forecast">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+
+  <hr>
+  <h4>Known loads / components</h4>
+  <div class="form-row">
+    <ol id="node-input-components-list"></ol>
+    <input type="hidden" id="node-input-components">
+    <span style="color:#888">"zeker" = altijd in de band; "opportuun" (auto's) = enkel in worst-case</span>
+  </div>
+
+  <hr>
+  <h4>Learning &amp; band</h4>
+  <div class="form-row">
+    <label for="node-input-alpha"><i class="fa fa-graduation-cap"></i> Learn rate</label>
+    <input type="number" step="any" id="node-input-alpha" style="width:70px">
+    <span style="color:#888">EMA α (0–1); higher = adapts faster</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-bandK"><i class="fa fa-arrows-v"></i> Band width</label>
+    <input type="number" step="any" id="node-input-bandK" style="width:70px">
+    <span style="color:#888">best/worst = mean ± k × spread</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-defaultBaseload"><i class="fa fa-plug"></i> Default base</label>
+    <input type="number" id="node-input-defaultBaseload" style="width:70px"> W
+    <span style="color:#888">assumed for not-yet-learned hours</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-forecastHours"><i class="fa fa-clock-o"></i> Hours</label>
+    <input type="number" id="node-input-forecastHours" style="width:60px">
+    <label for="node-input-tickInterval" style="width:auto;margin-left:8px">Tick</label>
+    <input type="number" id="node-input-tickInterval" style="width:60px"> s
+  </div>
+</script>
+
+<script type="text/html" data-help-name="load-forecast">
+  <p>Measures the house load from your inverter's power streams, learns a
+  baseload profile (per hour, week vs. weekend) and forecasts the next 24–48h
+  consumption as a best / expected / worst band.</p>
+
+  <h3>Input (single, topic-routed)</h3>
+  <dl class="message-properties">
+    <dt>topic: measure <span class="property-type">object</span></dt>
+    <dd>Instantaneous power (W): <code>{ pv, grid_import, grid_export,
+        battery_charge, battery_discharge }</code>. Load is derived by energy
+        balance. You may instead send <code>{ load }</code> directly. Learns from
+        each measurement; emits the <b>current</b> output.</dd>
+    <dt>topic: component <span class="property-type">object</span></dt>
+    <dd>Steer one load at runtime: <code>{ name, enabled?, power?, startHour?,
+        endHour?, kind?, days? }</code>.</dd>
+    <dt>topic: components <span class="property-type">array</span></dt>
+    <dd>Replace the whole component list.</dd>
+    <dt>topic: tick / emit</dt><dd>Emit current + forecast.</dd>
+    <dt>topic: reset</dt><dd>Wipe the learned profile.</dd>
+  </dl>
+
+  <h3>Outputs</h3>
+  <ol class="node-ports">
+    <li><b>current</b> — <code>topic "load/current"</code>: measured load,
+        residual baseload, active components.</li>
+    <li><b>forecast</b> — <code>topic "load"</code>: hourly buckets with
+        <code>best</code>, <code>expected</code>, <code>worst</code> (W) and a
+        <code>value</code> field (expected).</li>
+  </ol>
+
+  <h3>Learning</h3>
+  <p>"Certain" components are subtracted from the measured load before learning,
+  so the profile is the residual baseload — added back per schedule when
+  forecasting. "Opportunistic" loads (the cars) only widen the worst case.</p>
+</script>

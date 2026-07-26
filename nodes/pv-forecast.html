@@ -1,0 +1,182 @@
+<script type="text/javascript">
+  RED.nodes.registerType('pv-forecast', {
+    category: 'energy',
+    color: '#f7d774',
+    defaults: {
+      name: { value: '' },
+      provider: { value: 'open-meteo' },
+      latitude: { value: 50.85, required: true, validate: RED.validators.number() },
+      longitude: { value: 4.35, required: true, validate: RED.validators.number() },
+      planes: { value: '[{"name":"oost","tilt":35,"azimuth":-90,"kwp":2.5},{"name":"west","tilt":35,"azimuth":90,"kwp":2.5}]' },
+      systemEfficiency: { value: 0.9, validate: RED.validators.number() },
+      inverterAcMax: { value: 0, validate: RED.validators.number() },
+      refreshHours: { value: 3, validate: RED.validators.number() },
+      retryMinutes: { value: 15, validate: RED.validators.number() },
+      forecastDays: { value: 3, validate: RED.validators.number() },
+      forecastHours: { value: 48, validate: RED.validators.number() },
+      tickInterval: { value: 300, validate: RED.validators.number() }
+    },
+    credentials: {
+      apiKey: { type: 'password' }
+    },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ['current', 'forecast'],
+    icon: 'font-awesome/fa-sun-o',
+    label: function () {
+      return this.name || 'pv forecast';
+    },
+    oneditprepare: function () {
+      const toggleProvider = () => {
+        const p = $('#node-input-provider').val();
+        $('.pv-openmeteo').toggle(p === 'open-meteo');
+        $('.pv-fsolar').toggle(p === 'forecast-solar');
+      };
+      $('#node-input-provider').on('change', toggleProvider);
+
+      // editable list of planes / strings
+      let planes = [];
+      try { planes = JSON.parse($('#node-input-planes').val() || '[]'); } catch (e) { planes = []; }
+
+      const list = $('#node-input-planes-list').css({ 'min-height': '120px' }).editableList({
+        addItem: function (row, index, data) {
+          row.css({ display: 'flex', gap: '4px', 'align-items': 'center' });
+          const mk = (ph, key, w) =>
+            $('<input/>', { type: 'text', placeholder: ph, style: 'width:' + w })
+              .val(data[key] !== undefined ? data[key] : '')
+              .appendTo(row)
+              .data('key', key);
+          mk('name', 'name', '70px');
+          $('<span>tilt</span>').appendTo(row);
+          mk('°', 'tilt', '45px');
+          $('<span>az</span>').appendTo(row);
+          mk('° (S=0,E=-90,W=90)', 'azimuth', '55px');
+          $('<span>kWp</span>').appendTo(row);
+          mk('', 'kwp', '50px');
+        },
+        removable: true,
+        sortable: true
+      });
+      planes.forEach((p) => list.editableList('addItem', p));
+
+      // serialise on save
+      this._serializePlanes = () => {
+        const items = [];
+        $('#node-input-planes-list').editableList('items').each(function () {
+          const row = $(this), obj = {};
+          row.find('input').each(function () {
+            const k = $(this).data('key');
+            obj[k] = k === 'name' ? $(this).val() : Number($(this).val());
+          });
+          items.push(obj);
+        });
+        return JSON.stringify(items);
+      };
+
+      toggleProvider();
+    },
+    oneditsave: function () {
+      if (this._serializePlanes) $('#node-input-planes').val(this._serializePlanes());
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="pv-forecast">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+
+  <div class="form-row">
+    <label for="node-input-provider"><i class="fa fa-cloud"></i> Provider</label>
+    <select id="node-input-provider" style="width:200px">
+      <option value="open-meteo">Open-Meteo (free, no key)</option>
+      <option value="forecast-solar">Forecast.Solar</option>
+    </select>
+  </div>
+
+  <hr>
+  <h4>Location</h4>
+  <div class="form-row">
+    <label for="node-input-latitude"><i class="fa fa-map-marker"></i> Latitude</label>
+    <input type="number" step="any" id="node-input-latitude" style="width:120px">
+    <label for="node-input-longitude" style="width:auto;margin-left:8px">Lon</label>
+    <input type="number" step="any" id="node-input-longitude" style="width:120px">
+  </div>
+
+  <hr>
+  <h4>Strings / roof planes</h4>
+  <div class="form-row">
+    <ol id="node-input-planes-list"></ol>
+    <input type="hidden" id="node-input-planes">
+    <span style="color:#888">one row per string · azimuth: south=0, east=-90, west=90</span>
+  </div>
+
+  <hr>
+  <h4>Model &amp; fetch</h4>
+  <div class="form-row pv-openmeteo">
+    <label for="node-input-systemEfficiency"><i class="fa fa-cog"></i> Efficiency</label>
+    <input type="number" step="any" id="node-input-systemEfficiency" style="width:80px">
+    <span style="color:#888">0–1 system efficiency (Open-Meteo model)</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-inverterAcMax"><i class="fa fa-bolt"></i> Inverter AC</label>
+    <input type="number" id="node-input-inverterAcMax" style="width:100px"> W
+    <span style="color:#888">cap on summed output (0 = off)</span>
+  </div>
+  <div class="form-row pv-fsolar">
+    <label for="node-input-apiKey"><i class="fa fa-key"></i> API key</label>
+    <input type="password" id="node-input-apiKey" placeholder="optional (Forecast.Solar personal/pro)">
+  </div>
+  <div class="form-row">
+    <label for="node-input-refreshHours"><i class="fa fa-refresh"></i> Refresh</label>
+    <input type="number" id="node-input-refreshHours" style="width:60px"> h
+    <span style="color:#888">re-fetch forecast at most this often</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-tickInterval"><i class="fa fa-heartbeat"></i> Tick</label>
+    <input type="number" id="node-input-tickInterval" style="width:60px"> s
+    <span style="color:#888">internal emit interval (0 = input-driven)</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-forecastHours"><i class="fa fa-clock-o"></i> Hours</label>
+    <input type="number" id="node-input-forecastHours" style="width:60px">
+    <span style="color:#888">upcoming hours to emit</span>
+  </div>
+</script>
+
+<script type="text/html" data-help-name="pv-forecast">
+  <p>Forecasts PV production for the next 24–48h from your location and per-string
+  orientation, using an open weather/PV API. Emits the current estimated output
+  and a forecast for the coming hours. Fetches sparingly and caches to disk.</p>
+
+  <h3>Providers</h3>
+  <ul>
+    <li><b>Open-Meteo</b> — free, no key. Fetches tilted irradiance per string and
+        converts: <code>watts = kWp × GTI × efficiency</code>, capped at the
+        inverter AC max.</li>
+    <li><b>Forecast.Solar</b> — returns AC watts directly (model coefficients are
+        then ignored). Public tier needs no key; add one for higher limits.</li>
+  </ul>
+
+  <h3>Strings</h3>
+  <p>Add one row per string/plane with <b>tilt</b> (0–90°) and <b>azimuth</b>
+  (south=0, east=−90, west=+90) and its <b>kWp</b>. East-west = two rows. One API
+  request is made per string and the results are summed.</p>
+
+  <h3>Input (single, topic-routed)</h3>
+  <dl class="message-properties">
+    <dt>topic: tick / poll / (empty)</dt><dd>maybe fetch (if stale), then emit</dd>
+    <dt>topic: refresh / fetch</dt><dd>force a fetch, then emit</dd>
+    <dt>topic: emit</dt><dd>emit from cache only</dd>
+  </dl>
+
+  <h3>Outputs</h3>
+  <ol class="node-ports">
+    <li><b>current</b> — <code>topic "pv/current"</code>, payload for the current
+        hour (<code>watts</code>, <code>wh</code>, remaining energy today).</li>
+    <li><b>forecast</b> — <code>topic "production"</code>, array of upcoming hourly
+        buckets, each with <code>watts</code>, <code>wh</code> and a
+        <code>value</code> field (watts).</li>
+  </ol>
+</script>

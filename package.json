@@ -1,0 +1,46 @@
+{
+  "name": "node-red-contrib-home-ems",
+  "version": "0.1.0",
+  "description": "Node-RED nodes for a home energy management system: ENTSO-E dynamic prices, PV production forecast, load forecast, and a battery dispatch planner.",
+  "keywords": [
+    "node-red",
+    "battery",
+    "energy",
+    "dynamic-prices",
+    "epex",
+    "home-assistant",
+    "ems",
+    "solar"
+  ],
+  "author": "io-things <tenders@io-things.eu>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "battery-planner": "nodes/battery-planner.js",
+      "entsoe-prices": "nodes/entsoe-prices.js",
+      "pv-forecast": "nodes/pv-forecast.js",
+      "load-forecast": "nodes/load-forecast.js"
+    }
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.0.0"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "files": [
+    "nodes/",
+    "lib/",
+    "examples/",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stefaanternier-iot/node-red-contrib-home-ems.git"
+  }
+}
