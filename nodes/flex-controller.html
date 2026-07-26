@@ -1,0 +1,107 @@
+<script type="text/javascript">
+  RED.nodes.registerType('flex-controller', {
+    category: 'energy',
+    color: '#c7a2e0',
+    defaults: {
+      name: { value: '' },
+      surplusSource: { value: 'input' },
+      tickInterval: { value: 30, validate: RED.validators.number() },
+      assets: {
+        value: '[\n  {\n    "name": "ev",\n    "priority": 1,\n    "steps": [{"label":"7A","power":1600},{"label":"15A","power":3450}],\n    "socDriven": true,\n    "socWish": 60,\n    "socMust": 40,\n    "capacityWh": 60000,\n    "targetSoc": 80,\n    "hysteresis": 300,\n    "enabled": true\n  },\n  {\n    "name": "warmtepomp",\n    "priority": 2,\n    "steps": [{"label":"boost","power":1500}],\n    "hysteresis": 300,\n    "enabled": true\n  }\n]',
+        validate: function (v) {
+          try { return Array.isArray(JSON.parse(v)); } catch (e) { return false; }
+        }
+      }
+    },
+    inputs: 1,
+    outputs: 2,
+    outputLabels: ['commands', 'state'],
+    icon: 'font-awesome/fa-random',
+    label: function () {
+      return this.name || 'flex controller';
+    },
+    oneditprepare: function () {
+      this.editor = RED.editor.createEditor({
+        id: 'node-input-assets-editor',
+        mode: 'ace/mode/json',
+        value: $('#node-input-assets').val()
+      });
+    },
+    oneditsave: function () {
+      $('#node-input-assets').val(this.editor.getValue());
+      this.editor.destroy();
+      delete this.editor;
+    },
+    oneditcancel: function () {
+      this.editor.destroy();
+      delete this.editor;
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="flex-controller">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-surplusSource"><i class="fa fa-bolt"></i> Surplus</label>
+    <select id="node-input-surplusSource" style="width:220px">
+      <option value="input">from input (topic surplus)</option>
+      <option value="compute">compute (production − load)</option>
+    </select>
+  </div>
+  <div class="form-row">
+    <label for="node-input-tickInterval"><i class="fa fa-heartbeat"></i> Tick</label>
+    <input type="number" id="node-input-tickInterval" style="width:70px"> s
+    <span style="color:#888">internal recompute interval (0 = input-driven)</span>
+  </div>
+
+  <div class="form-row" style="margin-bottom:0">
+    <label for="node-input-assets"><i class="fa fa-list"></i> Assets</label>
+  </div>
+  <div class="form-row node-text-editor-row">
+    <div style="height:260px;min-height:150px;" class="node-text-editor" id="node-input-assets-editor"></div>
+    <input type="hidden" id="node-input-assets">
+  </div>
+  <div class="form-tips">
+    Each asset: <code>name</code>, <code>priority</code> (low = first),
+    <code>steps</code> (ascending power levels), optional <code>socDriven</code>
+    with <code>socWish/socMust/capacityWh/targetSoc</code>, and
+    <code>hysteresis</code> (W).
+  </div>
+</script>
+
+<script type="text/html" data-help-name="flex-controller">
+  <p>Dispatches controllable loads (EV charger, heat-pump boost, dump loads)
+  against the available surplus. Enables assets by priority, picking the highest
+  affordable power <b>step</b> with hysteresis. A critically-low EV is force-run
+  (firm demand) and its remaining energy is reported for the planner to reserve.</p>
+
+  <h3>Input (single, topic-routed)</h3>
+  <dl class="message-properties">
+    <dt>topic: surplus <span class="property-type">number</span></dt>
+    <dd>Current available surplus (W) — e.g. your grid-export sensor. Used when
+        <i>Surplus</i> = "from input".</dd>
+    <dt>topic: production / load <span class="property-type">number</span></dt>
+    <dd>Current production / intrinsic load (W). Used when <i>Surplus</i> =
+        "compute" (surplus = production − load).</dd>
+    <dt>topic: carsoc <span class="property-type">object|number</span></dt>
+    <dd>EV battery SoC: <code>{ name, soc }</code>, or a bare number for all.</dd>
+    <dt>topic: enable / disable <span class="property-type">string</span></dt>
+    <dd>Allow/block an asset by name.</dd>
+    <dt>topic: tick</dt><dd>Recompute.</dd>
+  </dl>
+
+  <h3>Outputs</h3>
+  <ol class="node-ports">
+    <li><b>commands</b> — <code>topic "flex/commands"</code>: per-asset
+        <code>{ name, on, step, stepIndex, power, reason }</code>. Wire each to
+        your relay / charger / heat-pump setpoint.</li>
+    <li><b>state</b> — <code>topic "flex/state"</code>:
+        <code>{ surplus, controllable_power, firm_wh, remaining_surplus, tier }</code>.
+        Feed <code>controllable_power</code> back to <b>load-forecast</b>
+        (topic <code>control</code>) and <code>firm_wh</code> to the
+        <b>battery-planner</b> (topic <code>reserve</code>).</li>
+  </ol>
+</script>

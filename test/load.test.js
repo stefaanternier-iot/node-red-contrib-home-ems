@@ -85,60 +85,24 @@ test('unlearned hours fall back to default baseload', () => {
 });
 
 // ---- SoC-driven EV load ----------------------------------------------------
-const ev = () =>
-  load.parseComponents([
-    { name: 'ev', power: 3680, startHour: 0, endHour: 24, kind: 'opportunistic', socDriven: true, socWish: 60, socMust: 40, chargeHours: 2 },
-  ]);
-const evCfg = { forecastHours: 6, defaultBaseload: 0, defaultSpreadFrac: 0, bandK: 1 };
-
-test('effectiveTier + evStatus follow the SoC thresholds', () => {
-  const mk = (soc) => load.parseComponents([{ name: 'ev', power: 1, kind: 'opportunistic', socDriven: true, socWish: 60, socMust: 40, soc }])[0];
-  assert.equal(load.effectiveTier(mk(30), true), 'certain'); // must
-  assert.equal(load.effectiveTier(mk(50), true), 'opportunistic'); // wish
-  assert.equal(load.effectiveTier(mk(70), true), 'off'); // full enough
-  assert.equal(load.effectiveTier(mk(30), false), 'off'); // holiday
-  assert.equal(load.effectiveTier(mk(null), true), 'opportunistic'); // unknown -> base kind
-  assert.equal(load.evStatus([mk(30)], true)[0].tier, 'must');
-  assert.equal(load.evStatus([mk(30)], false)[0].tier, 'off');
-});
-
-test('EV below must% charges in expected for chargeHours', () => {
-  const c = ev();
-  c[0].soc = 30;
-  const fc = load.forecast(load.makeState(), c, MON_12, evCfg, true);
-  assert.equal(fc[0].expected, 3680); // first 2 hours: must -> expected
-  assert.equal(fc[1].expected, 3680);
-  assert.equal(fc[2].expected, 0); // charge-hours budget exhausted
-});
-
-test('EV in wish band only widens worst case', () => {
-  const c = ev();
-  c[0].soc = 50;
-  const fc = load.forecast(load.makeState(), c, MON_12, evCfg, true);
-  assert.equal(fc[0].expected, 0);
-  assert.equal(fc[0].worst, 3680);
-  assert.equal(fc[2].worst, 0); // budget used
-});
-
-test('EV above wish% and holiday-off contribute nothing', () => {
-  const full = ev(); full[0].soc = 70;
-  assert.equal(load.forecast(load.makeState(), full, MON_12, evCfg, true)[0].worst, 0);
-  const low = ev(); low[0].soc = 30;
-  assert.equal(load.forecast(load.makeState(), low, MON_12, evCfg, false)[0].expected, 0); // evEnabled=false
-});
-
-test('EV with unknown SoC falls back to opportunistic every hour', () => {
-  const c = ev(); c[0].soc = null;
-  const fc = load.forecast(load.makeState(), c, MON_12, evCfg, true);
-  assert.equal(fc[0].worst, 3680);
-  assert.equal(fc[2].worst, 3680); // no charge-hours cap when SoC unknown
-  assert.equal(fc[0].expected, 0);
-});
-
-test('learning does not subtract SoC-driven loads', () => {
-  const c = ev(); c[0].soc = 30; // would be "must" but must NOT be subtracted from measured load
+test('learning subtracts controllable power for a clean intrinsic baseload', () => {
+  // pool (certain) active + a 3000W controllable load (EV) should both be
+  // removed from the measured load before learning.
+  const pool = load.parseComponents([{ name: 'pool', power: 1800, startHour: 0, endHour: 24, kind: 'certain' }]);
   const s = load.makeState();
-  load.ingest(s, 500, MON_12, c, {});
-  load.ingest(s, 500, MON_12 + HOUR, c, {}); // fold hour 12
-  assert.equal(Math.round(s.profile.week[12].mean), 500);
+  // measured 5000W = 300 intrinsic + 1800 pool + 2900 (measured EV rounded) ... use exact:
+  // measured 5000, pool 1800, controllable 2900 -> residual 300
+  load.ingest(s, 5000, MON_12, pool, {}, 2900);
+  load.ingest(s, 5000, MON_12 + HOUR, pool, {}, 2900); // fold hour 12
+  assert.equal(Math.round(s.profile.week[12].mean), 300);
+});
+
+test('currentSummary reports intrinsic = total − controllable', () => {
+  const s = load.makeState();
+  s.currentLoad = 5000;
+  s.controllablePower = 3450;
+  const cur = load.currentSummary(s, [], MON_12);
+  assert.equal(cur.load, 5000);
+  assert.equal(cur.controllable_power, 3450);
+  assert.equal(cur.intrinsic_load, 1550);
 });

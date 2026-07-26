@@ -42,7 +42,7 @@ module.exports = function (RED) {
     const emitOnChange = config.emitOnChange !== false;
 
     // --- Persistent state across messages ---------------------------------
-    let state = { soc: null, prices: [], latch: false, production: [], load: [] };
+    let state = { soc: null, prices: [], latch: false, production: [], load: [], externalReserveWh: 0 };
     let lastMode = null;
 
     const setStatus = (result) => {
@@ -131,6 +131,15 @@ module.exports = function (RED) {
             evaluate(send, msg);
             break;
 
+          case 'reserve': {
+            // firm flexible demand (Wh) from the flex-controller — number, or
+            // { firm_wh } / { controllable... } object.
+            const p = msg.payload;
+            state.externalReserveWh = typeof p === 'number' ? p : Number(p && (p.firm_wh !== undefined ? p.firm_wh : p.wh)) || 0;
+            evaluate(send, msg);
+            break;
+          }
+
           case 'tick':
           case '':
           case 'recompute':
@@ -138,7 +147,7 @@ module.exports = function (RED) {
             break;
 
           default:
-            node.warn(`battery-planner: unknown topic "${msg.topic}" (expected prices|soc|production|load|tick)`);
+            node.warn(`battery-planner: unknown topic "${msg.topic}" (expected prices|soc|production|load|reserve|tick)`);
         }
 
         done();

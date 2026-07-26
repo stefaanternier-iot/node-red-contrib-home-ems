@@ -41,39 +41,39 @@
     "defaultSpreadFrac": 0.4,
     "forecastHours": 48,
     "tickInterval": 60,
-    "components": "[{\"name\":\"zwembad\",\"power\":1800,\"startHour\":8,\"endHour\":20,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"warm water\",\"power\":1500,\"startHour\":10,\"endHour\":15,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"ev\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"socDriven\":true,\"socWish\":60,\"socMust\":40,\"chargeHours\":4,\"enabled\":true}]",
+    "components": "[{\"name\":\"zwembad\",\"power\":1800,\"startHour\":8,\"endHour\":20,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"warm water\",\"power\":1500,\"startHour\":10,\"endHour\":15,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true}]",
     "x": 470,
     "y": 160,
     "wires": [["lf_dbg_current"], ["lf_dbg_forecast"]]
   },
   {
-    "id": "lf_carsoc",
+    "id": "lf_control",
     "type": "inject",
     "z": "lf_tab",
-    "name": "auto SoC = 35%",
+    "name": "flex draws 3450W",
     "props": [
       { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":35}", "vt": "json" }
+      { "p": "payload", "v": "3450", "vt": "num" }
     ],
     "repeat": "",
     "once": false,
-    "topic": "carsoc",
-    "x": 210,
+    "topic": "control",
+    "x": 220,
     "y": 220,
     "wires": [["lf_node"]]
   },
   {
-    "id": "lf_holiday",
+    "id": "lf_pool_off",
     "type": "inject",
     "z": "lf_tab",
-    "name": "op reis (EV uit)",
+    "name": "zwembad uit",
     "props": [
       { "p": "topic", "vt": "str" },
-      { "p": "payload", "v": "false", "vt": "bool" }
+      { "p": "payload", "v": "zwembad", "vt": "str" }
     ],
     "repeat": "",
     "once": false,
-    "topic": "evcharging",
+    "topic": "disable",
     "x": 210,
     "y": 280,
     "wires": [["lf_node"]]

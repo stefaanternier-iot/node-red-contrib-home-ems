@@ -1,0 +1,112 @@
+[
+  {
+    "id": "fx_tab",
+    "type": "tab",
+    "label": "Flex controller",
+    "disabled": false,
+    "info": "Dispatch controllable loads (EV, heat pump) against surplus.\n\nSet a surplus (W), give the EV a SoC, and watch the commands + state."
+  },
+  {
+    "id": "fx_node",
+    "type": "flex-controller",
+    "z": "fx_tab",
+    "name": "",
+    "surplusSource": "input",
+    "tickInterval": 30,
+    "assets": "[\n  {\n    \"name\": \"ev\",\n    \"priority\": 1,\n    \"steps\": [{\"label\":\"7A\",\"power\":1600},{\"label\":\"15A\",\"power\":3450}],\n    \"socDriven\": true,\n    \"socWish\": 60,\n    \"socMust\": 40,\n    \"capacityWh\": 60000,\n    \"targetSoc\": 80,\n    \"hysteresis\": 300,\n    \"enabled\": true\n  },\n  {\n    \"name\": \"warmtepomp\",\n    \"priority\": 2,\n    \"steps\": [{\"label\":\"boost\",\"power\":1500}],\n    \"hysteresis\": 300,\n    \"enabled\": true\n  }\n]",
+    "x": 470,
+    "y": 180,
+    "wires": [["fx_dbg_cmd"], ["fx_dbg_state"]]
+  },
+  {
+    "id": "fx_surplus",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "surplus = 4000W",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "4000", "vt": "num" }
+    ],
+    "repeat": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "surplus",
+    "x": 220,
+    "y": 120,
+    "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_carsoc",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "EV SoC = 30% (must)",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":30}", "vt": "json" }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "carsoc",
+    "x": 230,
+    "y": 180,
+    "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_carsoc2",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "EV SoC = 50% (wish)",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "{\"name\":\"ev\",\"soc\":50}", "vt": "json" }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "carsoc",
+    "x": 230,
+    "y": 240,
+    "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_hp_off",
+    "type": "inject",
+    "z": "fx_tab",
+    "name": "warmtepomp uit",
+    "props": [
+      { "p": "topic", "vt": "str" },
+      { "p": "payload", "v": "warmtepomp", "vt": "str" }
+    ],
+    "repeat": "",
+    "once": false,
+    "topic": "disable",
+    "x": 220,
+    "y": 300,
+    "wires": [["fx_node"]]
+  },
+  {
+    "id": "fx_dbg_cmd",
+    "type": "debug",
+    "z": "fx_tab",
+    "name": "commands → relais",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 710,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "fx_dbg_state",
+    "type": "debug",
+    "z": "fx_tab",
+    "name": "flex state",
+    "active": true,
+    "tosidebar": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 690,
+    "y": 220,
+    "wires": []
+  }
+]

@@ -31,7 +31,6 @@ module.exports = function (RED) {
     const userDir = (RED.settings && RED.settings.userDir) || '.';
     const cacheFile = path.join(userDir, `load-forecast-${node.id}.json`);
     let state = load.makeState();
-    let evEnabled = true; // global EV-charging switch (holiday toggle)
     try {
       if (fs.existsSync(cacheFile)) {
         const loaded = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
@@ -39,44 +38,49 @@ module.exports = function (RED) {
         if (loaded && Array.isArray(loaded.components) && loaded.components.length) {
           components = load.parseComponents(loaded.components);
         }
-        if (loaded && typeof loaded.evEnabled === 'boolean') evEnabled = loaded.evEnabled;
       }
     } catch (err) {
       node.warn(`load-forecast: could not read cache: ${err.message}`);
     }
     const saveCache = () => {
       try {
-        fs.writeFileSync(cacheFile, JSON.stringify({ state, components, evEnabled }));
+        fs.writeFileSync(cacheFile, JSON.stringify({ state, components }));
       } catch (err) {
         node.warn(`load-forecast: could not write cache: ${err.message}`);
       }
+    };
+
+    // total power of control-activated loads from a payload:
+    //   { controllable: <W> } or { loads: { ev: <W>, ... } }
+    const controllableFrom = (payload) => {
+      if (!payload || typeof payload !== 'object') return null;
+      if (typeof payload.controllable === 'number') return payload.controllable;
+      if (payload.loads && typeof payload.loads === 'object') {
+        return Object.values(payload.loads).reduce((s, v) => s + (Number(v) || 0), 0);
+      }
+      return null;
     };
 
     // --- emit helpers -----------------------------------------------------
     const currentMsg = (incoming) => ({
       ...(incoming ? { ...incoming } : {}),
       topic: 'load/current',
-      payload: load.currentSummary(state, components, Date.now(), evEnabled),
+      payload: load.currentSummary(state, components, Date.now()),
     });
     const forecastMsg = (incoming) => ({
       ...(incoming ? { ...incoming } : {}),
       topic: 'load',
-      payload: load.forecast(state, components, Date.now(), cfg, evEnabled),
+      payload: load.forecast(state, components, Date.now(), cfg),
     });
 
     const setStatus = () => {
-      const fc = load.forecast(state, components, Date.now(), cfg, evEnabled);
+      const fc = load.forecast(state, components, Date.now(), cfg);
       const peak = fc.reduce((m, b) => Math.max(m, b.worst), 0);
-      const learnedHours = ['week', 'weekend'].reduce(
-        (s, dt) => s + state.profile[dt].filter((b) => b.count > 0).length,
-        0
-      );
-      const ev = load.evStatus(components, evEnabled);
-      const evTxt = ev.length ? ` · ev ${ev.map((e) => `${e.name}:${e.tier}`).join(',')}` : '';
+      const ctrl = load.round0(state.controllablePower || 0);
       node.status({
         fill: 'green',
         shape: 'dot',
-        text: `load ${load.round0(state.currentLoad)}W · fc peak ${(peak / 1000).toFixed(1)}kW${evTxt}`,
+        text: `load ${load.round0(state.currentLoad)}W (flex ${ctrl}W) · fc peak ${(peak / 1000).toFixed(1)}kW`,
       });
     };
 
@@ -91,10 +95,29 @@ module.exports = function (RED) {
           case 'measure':
           case 'power': {
             const l = load.computeLoad(msg.payload);
-            const folded = load.ingest(state, l, Date.now(), components, cfg);
+            // prefer the actual controllable power sub-metered in the payload;
+            // otherwise keep the last value fed via topic "control".
+            const ctrl = controllableFrom(msg.payload);
+            if (ctrl !== null) state.controllablePower = ctrl;
+            const folded = load.ingest(state, l, Date.now(), components, cfg, state.controllablePower || 0);
             if (folded) saveCache();
             setStatus();
             send([currentMsg(msg), null]); // only the current output on each measurement
+            break;
+          }
+
+          case 'control': {
+            // flex-controller reports the current controllable-load power (W),
+            // as a number or { name: power, ... }. Excluded from learning.
+            const p = msg.payload;
+            state.controllablePower =
+              typeof p === 'number'
+                ? p
+                : p && typeof p === 'object'
+                ? Object.values(p).reduce((s, v) => s + (Number(v) || 0), 0)
+                : 0;
+            setStatus();
+            send([currentMsg(msg), null]);
             break;
           }
 
@@ -124,37 +147,6 @@ module.exports = function (RED) {
             } else {
               node.warn(`load-forecast: ${topic} unknown component "${name}"`);
             }
-            setStatus();
-            send([currentMsg(msg), forecastMsg(msg)]);
-            break;
-          }
-
-          case 'carsoc':
-          case 'evsoc': {
-            // set the car SoC: { name, soc } for one, or a bare number for all SoC-driven loads
-            const p = msg.payload;
-            const soc = typeof p === 'number' ? p : Number(p && p.soc);
-            const name = p && typeof p === 'object' ? p.name : undefined;
-            let hit = false;
-            for (const c of components) {
-              if (!c.socDriven) continue;
-              if (name && c.name !== name) continue;
-              c.soc = Number.isFinite(soc) ? soc : null;
-              hit = true;
-            }
-            if (!hit) node.warn(`load-forecast: carsoc had no matching SoC-driven load (name: ${name})`);
-            saveCache();
-            setStatus();
-            send([currentMsg(msg), forecastMsg(msg)]);
-            break;
-          }
-
-          case 'evcharging':
-          case 'ev': {
-            // global EV switch (dashboard / holiday). payload boolean or on/off.
-            const p = msg.payload;
-            evEnabled = p === true || p === 'on' || p === 'true' || p === 1 || p === '1';
-            saveCache();
             setStatus();
             send([currentMsg(msg), forecastMsg(msg)]);
             break;

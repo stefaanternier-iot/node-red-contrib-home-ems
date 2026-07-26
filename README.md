@@ -4,7 +4,7 @@ Node-RED nodes for a **home energy management system**: ENTSO-E dynamic prices,
 PV production forecast, load forecast, and a battery dispatch planner driven by
 dynamic electricity prices and battery state of charge (SoC).
 
-Four nodes so far:
+Five nodes so far:
 
 - **`entsoe-prices`** — fetches ENTSO-E day-ahead prices, applies a configurable
   cost model (consumption *afname* & injection *injectie* price) and emits the
@@ -13,19 +13,21 @@ Four nodes so far:
 - **`pv-forecast`** — forecasts PV production for the next 24–48h from your
   location and per-string orientation (tilt/azimuth/kWp), via **Open-Meteo** or
   **Forecast.Solar**. Emits current output and an hourly forecast. Caches to disk.
-- **`load-forecast`** — measures house load from your inverter's power streams,
-  learns a baseload profile (per hour × week/weekend) and forecasts the coming
-  24–48h consumption as a best / expected / worst band. Steerable at runtime.
+- **`load-forecast`** — measures the **intrinsic** (uncontrollable) house load
+  from your inverter's power streams, learns a baseload profile (per hour ×
+  week/weekend) and forecasts the coming 24–48h as a best / expected / worst band.
+- **`flex-controller`** — dispatches **controllable** loads (EV charger,
+  heat-pump boost, dump loads) against the available surplus: enables them by
+  priority in power steps (7A/15A, 50°/60°) with hysteresis, force-runs a
+  critically-low EV, and reports its power + firm energy back into the loop.
 - **`battery-planner`** — decides whether your battery should run in **self-use**
   (cover home load) or **passive** mode (follow an external setpoint to discharge
-  / inject into the grid). Use it to sell stored energy during expensive hours,
-  while protecting the battery with a minimum SoC and hysteresis so it drops back
-  to self-use before it runs empty.
+  / inject into the grid). Uses prices + the net (production − load) forecast +
+  firm flex demand to sell during expensive hours while reserving SoC when needed.
 
-The `entsoe-prices` forecast output plugs straight into `battery-planner`.
+All forecast/state outputs plug straight into each other (see *Composing*).
 
-> This is an early release (`0.1.0`). More nodes are planned — e.g. consumption
-> forecasting and PV production forecasting — that will feed into this planner.
+> Early release — the API may still change between `0.x` versions.
 
 ## Install
 
@@ -179,64 +181,82 @@ See [`examples/pv-forecast.json`](examples/pv-forecast.json).
 
 ## The `load-forecast` node
 
-Estimates and learns your house consumption, and forecasts it as a band.
+Learns and forecasts the **intrinsic** (uncontrollable) house consumption as a band.
 
 - **Measure** — send `topic: measure` with instantaneous power (W)
   `{ pv, grid_import, grid_export, battery_charge, battery_discharge }`; the load
   is derived by energy balance (`load = pv + grid_import + battery_discharge −
   grid_export − battery_charge`). You can also send `{ load }` directly.
-- **Learn** — known "certain" components (pool, hot water, heating) are
-  subtracted from the measured load first; the remaining residual baseload is
-  learned per hour × week/weekend with an EMA. No double counting.
+- **Learn** — "certain" scheduled components (pool, hot water, heating) **and the
+  current controllable-load power** are subtracted from the measured load first,
+  so the learned residual is the clean intrinsic baseload — never polluted by
+  control-activated consumption (see below).
 - **Forecast** — hourly `best` / `expected` / `worst` (W). Certain components are
   added to all cases; "opportunistic" loads only widen the worst case.
 - **Steer** — turn any load on/off by name with `topic: enable` / `topic: disable`
-  (payload = the component name, e.g. `"zwembad"` — wire two to a Home Assistant
-  switch). Or send `topic: component` `{ name, enabled?, power?, soc?, ... }` for a
-  full update (adds it if new), or `topic: components` to replace the whole list.
+  (payload = the component name, e.g. `"zwembad"`). Or `topic: component`
+  `{ name, enabled?, power?, ... }` for a full update, or `topic: components` to
+  replace the whole list.
 
-### SoC-driven loads (EV)
+### Controllable loads stay out
 
-Tick **SoC** on a component (e.g. an EV) and feed its battery SoC. It is then
-modulated by two thresholds:
+Controllable loads (EV, heat-pump boost, dump loads) are **not** demand — they
+are flexibility, owned by the `flex-controller`. Feed their current power back
+via `topic: control` (a number or `{ name: power }`), or include it in the
+measure payload (`{ …, controllable: 3450 }` / `{ …, loads: { ev: 3450 } }`), and
+it is excluded from learning. This keeps the forecast from reasoning circularly
+(forecasting surplus-driven charging as if it were firm demand).
 
-| Car SoC | Tier | Effect |
-|---|---|---|
-| ≥ `socWish` (60%) | idle | left out of the forecast |
-| `socMust` ≤ SoC < `socWish` | wish | worst case only |
-| < `socMust` (40%) | must | added to **expected** for `chargeHours` |
+Outputs: **current** (`topic "load/current"`: `load`, `controllable_power`,
+`intrinsic_load`) and **forecast** (`topic "load"`, buckets with
+`best`/`expected`/`worst` and a `value` = expected). See
+[`examples/load-forecast.json`](examples/load-forecast.json).
 
-Because a "must" charge lands in the *expected* load, the **battery-planner
-automatically reserves home-battery energy for the car** — no extra wiring.
+## The `flex-controller` node
 
-- `topic: carsoc` — set the SoC: `{ name, soc }`, or a bare number for all EVs.
-- `topic: evcharging` — global on/off (wire to a Home Assistant dashboard toggle
-  to disable charging while on holiday).
+Dispatches controllable loads against the available surplus.
 
-**Multiple cars:** add one SoC-driven component per car, each with its own name,
-and address them individually via `carsoc { name, soc }` and `enable`/`disable`.
+- **Assets** — each controllable load has ordered power **steps** (e.g. EV
+  `7A:1600, 15A:3450`; heat-pump boost `1500`), a **priority**, and optional
+  hysteresis. A SoC-driven asset (EV) also has `socWish`/`socMust` +
+  `capacityWh`/`targetSoc`.
+- **Dispatch** — by priority, each asset gets the highest step its share of the
+  surplus can afford (hysteresis avoids flapping). A critically-low EV
+  (`soc < socMust`) is **force-run** even without surplus; above `socWish` it is
+  left off.
+- **Inputs** — `topic: surplus` (W, e.g. your grid-export sensor) or
+  `production` + `load` when computing surplus; `topic: carsoc` `{ name, soc }`;
+  `topic: enable`/`disable`.
+- **Outputs** — **commands** (`topic "flex/commands"`: per-asset
+  `{ name, on, step, power, reason }` → wire to your relays/charger) and **state**
+  (`topic "flex/state"`: `controllable_power`, `firm_wh`, `remaining_surplus`,
+  `tier`).
 
-Outputs: **current** (`topic "load/current"`, incl. `ev` status + `ev_enabled`)
-and **forecast** (`topic "load"`, buckets with `best`/`expected`/`worst` and a
-`value` = expected). See [`examples/load-forecast.json`](examples/load-forecast.json).
+See [`examples/flex-controller.json`](examples/flex-controller.json).
 
 ## Composing the nodes
 
-All three forecast nodes feed the planner directly — their forecast outputs use
-the topics the planner routes on (`prices`, `production`, `load`) and expose the
-`start`/`value` fields it reads, so no mapping is needed:
+The nodes form a closed loop — outputs carry the topics/fields each next node
+reads, so wiring is direct (no mapping):
 
 ```
-entsoe-prices  ─(forecast: topic "prices")──────┐
-pv-forecast    ─(forecast: topic "production")──┼──►  battery-planner  ──► mode
-load-forecast  ─(forecast: topic "load")────────┘        ▲
-soc sensor ─(topic "soc")── tick ─(topic "tick")─────────┘
+entsoe-prices ─(prices)───────────────┐
+pv-forecast   ─(production)──┬─────────┤
+                             │         ├─►  battery-planner ─► mode
+load-forecast ─(load)────────┼─────────┤          ▲
+   ▲ control (controllable_power)      │          │ reserve (firm_wh)
+   └───────────────── flex-controller ─┴──────────┘
+                          ▲  surplus / carsoc / enable
+                          └─ commands ─► your relays / EV charger
 ```
 
-With production + load connected, the planner computes the expected net balance
-and **reserves SoC for a coming deficit** (won't sell energy it will soon need)
-while **injecting freely when a surplus is expected**. See
-[`examples/full-ems.json`](examples/full-ems.json), or the simpler
+- The planner reserves SoC for a coming **deficit** (production − load) *and* for
+  **firm flex demand** (`firm_wh` from a critically-low EV), and injects freely
+  when a surplus is expected.
+- `flex-controller` feeds its `controllable_power` back to `load-forecast` so
+  learning stays clean, and its `firm_wh` to the planner's `reserve` input.
+
+See [`examples/full-ems.json`](examples/full-ems.json), or the simpler
 [`examples/entsoe-to-planner.json`](examples/entsoe-to-planner.json).
 
 > Unit note: the price forecast `value` is in **c€/kWh** by default. If you enable

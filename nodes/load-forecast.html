@@ -11,7 +11,7 @@
       forecastHours: { value: 48, validate: RED.validators.number() },
       tickInterval: { value: 60, validate: RED.validators.number() },
       components: {
-        value: '[{"name":"ev","power":3680,"startHour":0,"endHour":24,"days":"all","kind":"opportunistic","socDriven":true,"socWish":60,"socMust":40,"chargeHours":4,"enabled":true}]'
+        value: '[{"name":"zwembad","power":1800,"startHour":8,"endHour":20,"days":"all","kind":"certain","enabled":true},{"name":"warm water","power":1500,"startHour":10,"endHour":15,"days":"all","kind":"certain","enabled":true}]'
       }
     },
     inputs: 1,
@@ -45,18 +45,6 @@
           const kind = $('<select/>', { style: 'width:90px' }).appendTo(row).data('key', 'kind');
           [['certain', 'zeker'], ['opportunistic', 'opportuun']].forEach((k) => kind.append($('<option/>').val(k[0]).text(k[1])));
           kind.val(data.kind || 'certain');
-          // SoC-driven (EV): checkbox toggles the threshold fields
-          const socChk = $('<input/>', { type: 'checkbox', title: 'SoC-gestuurd (EV)' }).prop('checked', data.socDriven === true).appendTo(row).data('key', 'socDriven');
-          $('<span>SoC</span>').appendTo(row);
-          const wrap = $('<span/>').css('display', data.socDriven ? 'inline' : 'none').appendTo(row);
-          $('<span> wish</span>').appendTo(wrap);
-          inp(wrap, '60', 'socWish', '30px', data.socWish);
-          $('<span> must</span>').appendTo(wrap);
-          inp(wrap, '40', 'socMust', '30px', data.socMust);
-          $('<span> laad</span>').appendTo(wrap);
-          inp(wrap, '4', 'chargeHours', '26px', data.chargeHours);
-          $('<span>u</span>').appendTo(wrap);
-          socChk.on('change', function () { wrap.css('display', $(this).is(':checked') ? 'inline' : 'none'); });
         },
         removable: true,
         sortable: true
@@ -96,7 +84,7 @@
   <div class="form-row">
     <ol id="node-input-components-list"></ol>
     <input type="hidden" id="node-input-components">
-    <span style="color:#888">"zeker" = altijd in de band · "opportuun" = enkel worst-case · vink <b>SoC</b> aan voor een EV (laadt o.b.v. doorgestuurde SoC: &lt;must% zeker + reserveert de thuisbatterij, &lt;wish% wens)</span>
+    <span style="color:#888">Alleen <b>firme</b> (onbestuurbare) lasten. "zeker" = altijd in de band · "opportuun" = enkel worst-case. Bestuurbare lasten (EV, warmtepomp) horen in de flex-controller.</span>
   </div>
 
   <hr>
@@ -134,51 +122,40 @@
     <dt>topic: measure <span class="property-type">object</span></dt>
     <dd>Instantaneous power (W): <code>{ pv, grid_import, grid_export,
         battery_charge, battery_discharge }</code>. Load is derived by energy
-        balance. You may instead send <code>{ load }</code> directly. Learns from
-        each measurement; emits the <b>current</b> output.</dd>
+        balance. You may instead send <code>{ load }</code> directly. Optionally
+        include the actual controllable power to exclude it from learning:
+        <code>{ …, controllable: 3450 }</code> or <code>{ …, loads: { ev: 3450 } }</code>.</dd>
+    <dt>topic: control <span class="property-type">number|object</span></dt>
+    <dd>Current controllable-load power (W) — a number or <code>{ name: power }</code>.
+        Wire the flex-controller's <code>controllable_power</code> here so
+        control-activated consumption is kept out of the learned baseload.</dd>
     <dt>topic: enable / disable <span class="property-type">string</span></dt>
-    <dd>Turn any component on/off by name — <code>msg.payload</code> is the
-        component name (e.g. <code>"zwembad"</code> or <code>"auto 2"</code>).
-        Wire two of these to a Home Assistant switch.</dd>
+    <dd>Turn any component on/off by name (e.g. <code>"zwembad"</code>).</dd>
     <dt>topic: component <span class="property-type">object</span></dt>
-    <dd>Steer one load at runtime: <code>{ name, enabled?, power?, soc?,
-        socDriven?, socWish?, socMust?, chargeHours?, startHour?, endHour?,
+    <dd>Steer one load: <code>{ name, enabled?, power?, startHour?, endHour?,
         kind?, days? }</code>. Adds it if the name is new.</dd>
-    <dt>topic: carsoc <span class="property-type">object|number</span></dt>
-    <dd>Set an EV's battery SoC: <code>{ name, soc }</code> for one, or a bare
-        number for all SoC-driven loads.</dd>
-    <dt>topic: evcharging <span class="property-type">boolean</span></dt>
-    <dd>Global EV switch — turn charging off while on holiday (wire it to a
-        Home Assistant dashboard toggle). <code>false</code> = all SoC-driven
-        loads off.</dd>
     <dt>topic: components <span class="property-type">array</span></dt>
     <dd>Replace the whole component list.</dd>
     <dt>topic: tick / emit</dt><dd>Emit current + forecast.</dd>
     <dt>topic: reset</dt><dd>Wipe the learned profile.</dd>
   </dl>
 
-  <h3>SoC-driven loads (EV)</h3>
-  <p>Tick <b>SoC</b> on a load and feed its battery SoC via <code>carsoc</code>.
-  Above <b>wish%</b> it is left out of the forecast; between <b>must%</b> and
-  wish% it only widens the worst case; below <b>must%</b> it charges for
-  <b>chargeHours</b> in the <i>expected</i> load — which makes the battery-planner
-  automatically reserve home-battery energy for the car.</p>
-  <p><b>Multiple cars:</b> add one SoC-driven component per car (each with its own
-  name) and address them individually with <code>carsoc { name, soc }</code> and
-  <code>enable</code>/<code>disable</code>. The <code>evcharging</code> switch
-  turns <i>all</i> SoC-driven loads off at once (holiday).</p>
+  <p><b>Intrinsic demand only.</b> This node forecasts the uncontrollable house
+  load. Controllable loads (EV, heat-pump boost, dump loads) belong in the
+  <b>flex-controller</b>; feed their power back via <code>control</code> so the
+  learned baseload is not polluted by control-activated consumption.</p>
 
   <h3>Outputs</h3>
   <ol class="node-ports">
-    <li><b>current</b> — <code>topic "load/current"</code>: measured load,
-        residual baseload, active components.</li>
+    <li><b>current</b> — <code>topic "load/current"</code>: total load,
+        controllable power, intrinsic load, active components.</li>
     <li><b>forecast</b> — <code>topic "load"</code>: hourly buckets with
         <code>best</code>, <code>expected</code>, <code>worst</code> (W) and a
         <code>value</code> field (expected).</li>
   </ol>
 
   <h3>Learning</h3>
-  <p>"Certain" components are subtracted from the measured load before learning,
-  so the profile is the residual baseload — added back per schedule when
-  forecasting. "Opportunistic" loads (the cars) only widen the worst case.</p>
+  <p>"Certain" components and the current controllable power are subtracted from
+  the measured load before learning, so the profile is the intrinsic residual
+  baseload — added back per schedule when forecasting.</p>
 </script>

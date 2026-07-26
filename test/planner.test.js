@@ -131,6 +131,24 @@ test('computeReserve sums the expected deficit over the horizon', () => {
   assert.equal(r.surplusWh, 1500);
 });
 
+test('external reserve (firm flex demand) raises the injection floor', () => {
+  const prices = forecast(0, [0.5, 0.4]); // hour 0 is top price -> priceOK
+  const cfg = {
+    minSoc: 20, enableThreshold: false, enableRank: true, rankMode: 'topN', topNHours: 1, combine: 'or',
+    useNetForecast: true, batteryCapacityWh: 10000, netHorizonHours: 2,
+  };
+  // no production/load forecast, but the flex-controller reports 3000 Wh firm
+  // demand (a critically-low EV) -> reserve 30% -> floor 50%
+  const state = { soc: 40, prices, latch: false, externalReserveWh: 3000 };
+  const r = planner.decide(state, cfg, 0);
+  assert.equal(r.net.reserveWh, 3000);
+  assert.equal(r.net.injectFloor, 50);
+  assert.equal(r.mode, 'self_use'); // soc 40% < floor 50% -> hold for the car
+
+  const r2 = planner.decide({ ...state, soc: 60 }, cfg, 0);
+  assert.equal(r2.mode, 'passive'); // above floor -> may inject
+});
+
 test('net reserve blocks injection when a deficit is coming, allows it otherwise', () => {
   const prices = forecast(0, [0.5, 0.4, 0.3]); // hour 0 is the top price -> priceOK
   const cfg = {
