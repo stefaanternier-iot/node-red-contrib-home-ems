@@ -33,11 +33,14 @@ module.exports = function (RED) {
     // runtime inputs + state
     const inputs = { batteryW: 0, gridW: 0, soc: null, socByName: {}, connected: {}, actual: {}, enabled: {} };
     let setpoints = {};
+    let battFresh = false; // a fresh battery reading arrived since the last ramp-up
     for (const a of assets) if (a.soc != null) inputs.socByName[a.name] = a.soc;
 
     const emit = (send, incoming) => {
+      inputs.allowRampUp = battFresh; // only ramp up after fresh battery feedback
       const r = flex.regulate({ setpoints }, inputs, cfg);
       setpoints = r.setpoints;
+      if (r.steppedUp) battFresh = false; // consumed → wait for the next battery report
 
       const base = incoming ? { ...incoming } : {};
       const cmdMsg = { ...base, topic: 'flex/commands', payload: r.commands };
@@ -75,6 +78,7 @@ module.exports = function (RED) {
         switch (topic) {
           case 'battery':
             inputs.batteryW = Number(p) || 0;
+            battFresh = true; // enables the next ramp-up step
             break;
           case 'grid':
           case 'meter':

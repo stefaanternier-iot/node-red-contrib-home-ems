@@ -234,6 +234,14 @@ shed the lowest-priority active load first; otherwise hold.
   (`socWish`/`socMust`/`capacityWh`/`targetSoc`). A relay uses `steps`
   (e.g. `[{"label":"boost","power":1500}]`). `priority`: low = added first, shed
   last. A critically-low **connected** EV (`soc < socMust`) is force-run (firm).
+- **Gradual, paced ramp** — a modulating load is raised by `rampAmps` (the
+  `rampAmpsFast` step above `fastStepHeadroom`) at a time, and only **after a
+  fresh `battery` reading**, so it waits for the previous change to land before
+  the next. It also won't get ahead of the charger's reported `actual` current
+  (commanded 8A but 7A measured → hold). A higher-priority load is filled to its
+  max before the next starts (EV to max, then the heat pump); shedding is
+  immediate. A SoC-driven asset is treated as **not connected** until a
+  `connected: true` arrives — an EV that hasn't reported is never charged.
 - **SoC policy** — below `socMinSteer` the battery reserves its full charge power
   (loads only run on surplus beyond it); between that and `socHigh` it reserves
   the `chargeBand` first; at/above `socHigh` the reservation drops.

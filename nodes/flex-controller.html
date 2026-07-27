@@ -11,7 +11,9 @@
       chargeBand: { value: 4000, validate: RED.validators.number() },
       marginUp: { value: 150, validate: RED.validators.number() },
       marginDown: { value: 150, validate: RED.validators.number() },
-      maxStepW: { value: 3680, validate: RED.validators.number() },
+      rampAmps: { value: 1, validate: RED.validators.number() },
+      rampAmpsFast: { value: 2, validate: RED.validators.number() },
+      fastStepHeadroom: { value: 3000, validate: RED.validators.number() },
       assets: {
         value: '[\n  {\n    "name": "ev",\n    "priority": 1,\n    "modulate": true,\n    "minAmps": 6,\n    "maxAmps": 16,\n    "voltage": 230,\n    "phases": 1,\n    "socDriven": true,\n    "socWish": 60,\n    "socMust": 40,\n    "capacityWh": 60000,\n    "targetSoc": 80,\n    "enabled": true\n  },\n  {\n    "name": "warmtepomp",\n    "priority": 2,\n    "steps": [{"label":"boost","power":1500}],\n    "enabled": true\n  }\n]',
         validate: function (v) {
@@ -86,9 +88,11 @@
     down <input type="number" id="node-input-marginDown" style="width:60px"> W
   </div>
   <div class="form-row">
-    <label for="node-input-maxStepW"><i class="fa fa-step-forward"></i> Max step</label>
-    <input type="number" id="node-input-maxStepW" style="width:80px"> W
-    <span style="color:#888">max change per tick per asset</span>
+    <label for="node-input-rampAmps"><i class="fa fa-step-forward"></i> Ramp step</label>
+    <input type="number" id="node-input-rampAmps" style="width:50px"> A ·
+    fast <input type="number" id="node-input-rampAmpsFast" style="width:50px"> A
+    above <input type="number" id="node-input-fastStepHeadroom" style="width:70px"> W
+    <span style="color:#888">amps added per battery report; the fast step above high headroom</span>
   </div>
 
   <div class="form-row" style="margin-bottom:0">
@@ -120,6 +124,17 @@
     <li>headroom &lt; −deadband → shed the lowest-priority active load first;</li>
     <li>otherwise → hold.</li>
   </ul>
+  <p><b>Gradual, paced ramp.</b> A modulating load (EV) is raised by <b>Ramp step</b>
+  amps at a time (the <b>fast</b> step above high headroom), and only <b>after a
+  fresh <code>battery</code> reading</b> — so it waits for the previous change to
+  take effect before the next. It also won't get ahead of the charger's reported
+  current (<code>actual</code>): commanded 8A but only 7A measured → it holds until
+  the charger catches up. A higher-priority load is filled to its max before the
+  next one starts (EV to max, then the heat pump). Shedding on a deficit is
+  immediate.</p>
+  <p><b>Connected EV.</b> A SoC-driven asset is treated as <b>not connected</b>
+  until a <code>connected</code> = true arrives — an EV that hasn't reported is
+  never charged.</p>
   <p>Because <code>battery + grid = PV − intrinsic − controllable</code>, the
   signal is independent of the planner's deliberate battery charge/discharge
   (selling never appears as surplus) and needs no per-device metering — an
