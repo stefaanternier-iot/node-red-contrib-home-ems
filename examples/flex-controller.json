@@ -22,7 +22,16 @@
     "assets": "[\n  {\n    \"name\": \"ev\",\n    \"priority\": 1,\n    \"modulate\": true,\n    \"minAmps\": 6,\n    \"maxAmps\": 16,\n    \"voltage\": 230,\n    \"phases\": 1,\n    \"socDriven\": true,\n    \"socWish\": 60,\n    \"socMust\": 40,\n    \"capacityWh\": 60000,\n    \"targetSoc\": 80,\n    \"enabled\": true\n  },\n  {\n    \"name\": \"warmtepomp\",\n    \"priority\": 2,\n    \"steps\": [{\"label\":\"boost\",\"power\":1500}],\n    \"enabled\": true\n  }\n]",
     "x": 520,
     "y": 220,
-    "wires": [["fx_dbg_cmd"], ["fx_dbg_state"]]
+    "wires": [["fx_dbg_cmd", "fx_status"], ["fx_dbg_state", "fx_status"]]
+  },
+  {
+    "id": "fx_status",
+    "type": "ems-status",
+    "z": "fx_tab",
+    "name": "flex",
+    "x": 770,
+    "y": 320,
+    "wires": []
   },
   {
     "id": "fx_soc",

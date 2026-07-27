@@ -4,7 +4,7 @@ Node-RED nodes for a **home energy management system**: ENTSO-E dynamic prices,
 PV production forecast, load forecast, and a battery dispatch planner driven by
 dynamic electricity prices and battery state of charge (SoC).
 
-Five nodes so far:
+Six nodes so far:
 
 - **`entsoe-prices`** — fetches ENTSO-E day-ahead prices, applies a configurable
   cost model (consumption *afname* & injection *injectie* price) and emits the
@@ -24,6 +24,8 @@ Five nodes so far:
   (cover home load) or **passive** mode (follow an external setpoint to discharge
   / inject into the grid). Uses prices + the net (production − load) forecast +
   firm flex demand to sell during expensive hours while reserving SoC when needed.
+- **`ems-status`** — a terminal display node: wire any component's output(s) into
+  it and its latest values show **under the node** (no debug sidebar needed).
 
 All forecast/state outputs plug straight into each other (see *Composing*).
 
@@ -254,6 +256,24 @@ shed the lowest-priority active load first; otherwise hold.
 > PV surplus.
 
 See [`examples/flex-controller.json`](examples/flex-controller.json).
+
+## The `ems-status` node
+
+A terminal display node for readable, at-a-glance monitoring — much handier than
+debug nodes for following a running flow. Drop one after a component and wire
+that component's output(s) into it; its latest values appear **under the node**.
+It auto-detects the channel from `msg.topic`:
+
+| Component | Status line |
+|---|---|
+| `pv-forecast` | now W · rest today · 48h · peak |
+| `entsoe-prices` | afname / injectie · 48h min–max |
+| `load-forecast` | now · intrinsic · flex · forecast peak |
+| `flex-controller` | headroom · active assets · firm energy |
+| `battery-planner` | mode · setpoint · SoC · injection floor |
+
+Wire **both** outputs of a two-output node into the same status node to see
+current and forecast together. See [`examples/full-ems.json`](examples/full-ems.json).
 
 ## Composing the nodes
 

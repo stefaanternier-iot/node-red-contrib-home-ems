@@ -24,7 +24,8 @@
       "entsoe-prices": "nodes/entsoe-prices.js",
       "pv-forecast": "nodes/pv-forecast.js",
       "load-forecast": "nodes/load-forecast.js",
-      "flex-controller": "nodes/flex-controller.js"
+      "flex-controller": "nodes/flex-controller.js",
+      "ems-status": "nodes/ems-status.js"
     }
   },
   "dependencies": {

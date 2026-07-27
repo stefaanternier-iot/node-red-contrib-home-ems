@@ -1,0 +1,49 @@
+<script type="text/javascript">
+  RED.nodes.registerType('ems-status', {
+    category: 'energy',
+    color: '#d0d0d0',
+    defaults: {
+      name: { value: '' }
+    },
+    inputs: 1,
+    outputs: 0,
+    align: 'right',
+    icon: 'font-awesome/fa-eye',
+    label: function () {
+      return this.name || 'status';
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="ems-status">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="e.g. PV / prices / load / flex / planner">
+  </div>
+  <div class="form-tips">
+    A terminal display node: wire a component's output(s) into it and the latest
+    values appear under the node — no debug sidebar needed.
+  </div>
+</script>
+
+<script type="text/html" data-help-name="ems-status">
+  <p>Shows a compact live status line under the node for whichever EMS component
+  feeds it. Drop one after each node and wire that node's output(s) into it.</p>
+
+  <p>It auto-detects the channel from <code>msg.topic</code> and composes current
+  + forecast:</p>
+  <ul>
+    <li><b>pv-forecast</b> (<code>pv/current</code> + <code>production</code>):
+        now W · rest today · 48h · peak.</li>
+    <li><b>entsoe-prices</b> (<code>price/current</code> + <code>prices</code>):
+        afname / injectie · 48h min–max.</li>
+    <li><b>load-forecast</b> (<code>load/current</code> + <code>load</code>):
+        now · intrinsic · flex · forecast peak.</li>
+    <li><b>flex-controller</b> (<code>flex/state</code> + <code>flex/commands</code>):
+        headroom · active assets · firm energy.</li>
+    <li><b>battery-planner</b> (<code>battery-mode</code>): mode · setpoint ·
+        SoC · injection floor.</li>
+  </ul>
+  <p>Wire <b>both</b> outputs of a two-output node into the same status node to
+  see current and forecast together.</p>
+</script>

@@ -33,7 +33,7 @@
     "forecastHours": 48,
     "x": 240,
     "y": 100,
-    "wires": [[], ["ems_planner"]]
+    "wires": [["ems_st_price"], ["ems_planner", "ems_st_price"]]
   },
   {
     "id": "ems_pv",
@@ -53,7 +53,7 @@
     "tickInterval": 300,
     "x": 230,
     "y": 160,
-    "wires": [[], ["ems_planner"]]
+    "wires": [["ems_st_pv"], ["ems_planner", "ems_st_pv"]]
   },
   {
     "id": "ems_load",
@@ -69,7 +69,7 @@
     "components": "[{\"name\":\"zwembad\",\"power\":1800,\"startHour\":8,\"endHour\":20,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"warm water\",\"power\":1500,\"startHour\":10,\"endHour\":15,\"days\":\"all\",\"kind\":\"certain\",\"enabled\":true},{\"name\":\"auto 1\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"enabled\":true},{\"name\":\"auto 2\",\"power\":3680,\"startHour\":0,\"endHour\":24,\"days\":\"all\",\"kind\":\"opportunistic\",\"enabled\":true}]",
     "x": 470,
     "y": 240,
-    "wires": [[], ["ems_planner"]]
+    "wires": [["ems_st_load"], ["ems_planner", "ems_st_load"]]
   },
   {
     "id": "ems_load_src",
@@ -153,18 +153,41 @@
     "emitOnChange": false,
     "x": 720,
     "y": 200,
-    "wires": [["ems_dbg_mode"]]
+    "wires": [["ems_st_planner"]]
   },
   {
-    "id": "ems_dbg_mode",
-    "type": "debug",
+    "id": "ems_st_price",
+    "type": "ems-status",
     "z": "ems_tab",
-    "name": "battery mode",
-    "active": true,
-    "tosidebar": true,
-    "complete": "payload",
-    "targetType": "msg",
-    "x": 920,
+    "name": "prices",
+    "x": 470,
+    "y": 100,
+    "wires": []
+  },
+  {
+    "id": "ems_st_pv",
+    "type": "ems-status",
+    "z": "ems_tab",
+    "name": "PV",
+    "x": 460,
+    "y": 160,
+    "wires": []
+  },
+  {
+    "id": "ems_st_load",
+    "type": "ems-status",
+    "z": "ems_tab",
+    "name": "verbruik",
+    "x": 690,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "ems_st_planner",
+    "type": "ems-status",
+    "z": "ems_tab",
+    "name": "batterij-mode",
+    "x": 930,
     "y": 200,
     "wires": []
   }
