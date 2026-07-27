@@ -25,6 +25,20 @@ test('price status shows afname / injectie + 48h range', () => {
   assert.match(s.text, /3\.0–12\.0/);
 });
 
+test('price status can focus on one field with its own 48h min/max', () => {
+  const byTopic = {
+    'price/current': { afname_cent_kwh: 21.64, injectie_cent_kwh: 5.31 },
+    prices: [
+      { afname_cent_kwh: 18, injectie_cent_kwh: 3 },
+      { afname_cent_kwh: 30, injectie_cent_kwh: 12 },
+    ],
+  };
+  const af = status.render(byTopic, { priceField: 'afname' });
+  assert.match(af.text, /^afname c€\/kWh · nu 21\.64 · 48u 18\.0–30\.0/);
+  const inj = status.render(byTopic, { priceField: 'injectie' });
+  assert.match(inj.text, /^injectie c€\/kWh · nu 5\.31 · 48u 3\.0–12\.0/);
+});
+
 test('load status shows intrinsic + flex + peak', () => {
   const s = status.render({
     'load/current': { load: 5000, intrinsic_load: 1550, controllable_power: 3450 },

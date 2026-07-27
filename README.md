@@ -275,6 +275,10 @@ It auto-detects the channel from `msg.topic`:
 Wire **both** outputs of a two-output node into the same status node to see
 current and forecast together. See [`examples/full-ems.json`](examples/full-ems.json).
 
+For `entsoe-prices` you can set the **price field** (auto / afname / injectie /
+belpex) — use two status nodes on the forecast output to show **afname** and
+**injectie** side by side, each with its own 48h min–max.
+
 ## Composing the nodes
 
 The nodes form a closed loop — outputs carry the topics/fields each next node

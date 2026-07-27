@@ -3,7 +3,8 @@
     category: 'energy',
     color: '#d0d0d0',
     defaults: {
-      name: { value: '' }
+      name: { value: '' },
+      priceField: { value: 'auto' }
     },
     inputs: 1,
     outputs: 0,
@@ -19,6 +20,16 @@
   <div class="form-row">
     <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
     <input type="text" id="node-input-name" placeholder="e.g. PV / prices / load / flex / planner">
+  </div>
+  <div class="form-row">
+    <label for="node-input-priceField"><i class="fa fa-eur"></i> Price</label>
+    <select id="node-input-priceField" style="width:200px">
+      <option value="auto">auto (afname + injectie)</option>
+      <option value="afname">afname only (+ 48h min/max)</option>
+      <option value="injectie">injectie only (+ 48h min/max)</option>
+      <option value="belpex">belpex only (+ 48h min/max)</option>
+    </select>
+    <span style="color:#888">for entsoe-prices — use two nodes to split</span>
   </div>
   <div class="form-tips">
     A terminal display node: wire a component's output(s) into it and the latest

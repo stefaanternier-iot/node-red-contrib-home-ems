@@ -33,7 +33,7 @@
     "forecastHours": 48,
     "x": 240,
     "y": 100,
-    "wires": [["ems_st_price"], ["ems_planner", "ems_st_price"]]
+    "wires": [["ems_st_afname", "ems_st_inj"], ["ems_planner", "ems_st_afname", "ems_st_inj"]]
   },
   {
     "id": "ems_pv",
@@ -156,12 +156,23 @@
     "wires": [["ems_st_planner"]]
   },
   {
-    "id": "ems_st_price",
+    "id": "ems_st_afname",
     "type": "ems-status",
     "z": "ems_tab",
-    "name": "prices",
+    "name": "afname",
+    "priceField": "afname",
     "x": 470,
-    "y": 100,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "ems_st_inj",
+    "type": "ems-status",
+    "z": "ems_tab",
+    "name": "injectie",
+    "priceField": "injectie",
+    "x": 470,
+    "y": 120,
     "wires": []
   },
   {

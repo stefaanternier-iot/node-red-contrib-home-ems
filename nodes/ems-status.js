@@ -7,6 +7,7 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
     const byTopic = {};
+    const opts = { priceField: config.priceField || 'auto' };
 
     node.status({ fill: 'grey', shape: 'ring', text: 'wachten op data…' });
 
@@ -14,7 +15,7 @@ module.exports = function (RED) {
       done = done || function () {};
       try {
         if (msg.topic !== undefined) byTopic[msg.topic] = msg.payload;
-        node.status(status.render(byTopic));
+        node.status(status.render(byTopic, opts));
         done();
       } catch (err) {
         done(err);
