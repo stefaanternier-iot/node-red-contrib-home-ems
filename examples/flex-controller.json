@@ -20,9 +20,10 @@
     "marginDown": 150,
     "maxStepW": 3680,
     "assets": "[\n  {\n    \"name\": \"ev\",\n    \"priority\": 1,\n    \"modulate\": true,\n    \"minAmps\": 6,\n    \"maxAmps\": 16,\n    \"voltage\": 230,\n    \"phases\": 1,\n    \"socDriven\": true,\n    \"socWish\": 60,\n    \"socMust\": 40,\n    \"capacityWh\": 60000,\n    \"targetSoc\": 80,\n    \"enabled\": true\n  },\n  {\n    \"name\": \"warmtepomp\",\n    \"priority\": 2,\n    \"steps\": [{\"label\":\"boost\",\"power\":1500}],\n    \"enabled\": true\n  }\n]",
+    "outputs": 4,
     "x": 520,
     "y": 220,
-    "wires": [["fx_dbg_cmd", "fx_status"], ["fx_dbg_state", "fx_status"]]
+    "wires": [["fx_dbg_cmd", "fx_status"], ["fx_dbg_state", "fx_status"], ["fx_ev_out"], ["fx_hp_out"]]
   },
   {
     "id": "fx_status",
@@ -30,8 +31,24 @@
     "z": "fx_tab",
     "name": "flex",
     "x": 770,
-    "y": 320,
+    "y": 300,
     "wires": []
+  },
+  {
+    "id": "fx_ev_out",
+    "type": "debug",
+    "z": "fx_tab",
+    "name": "→ EV lader (setpoint)",
+    "active": true, "tosidebar": true, "complete": "payload", "targetType": "msg",
+    "x": 790, "y": 360, "wires": []
+  },
+  {
+    "id": "fx_hp_out",
+    "type": "debug",
+    "z": "fx_tab",
+    "name": "→ warmtepomp relais",
+    "active": true, "tosidebar": true, "complete": "payload", "targetType": "msg",
+    "x": 790, "y": 410, "wires": []
   },
   {
     "id": "fx_soc",

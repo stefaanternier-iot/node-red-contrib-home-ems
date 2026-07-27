@@ -34,6 +34,7 @@ module.exports = function (RED) {
     const inputs = { batteryW: 0, gridW: 0, soc: null, socByName: {}, connected: {}, actual: {}, enabled: {} };
     let setpoints = {};
     let battFresh = false; // a fresh battery reading arrived since the last ramp-up
+    const lastSent = {}; // per-asset last command (JSON) for change detection
     for (const a of assets) if (a.soc != null) inputs.socByName[a.name] = a.soc;
 
     const emit = (send, incoming) => {
@@ -59,7 +60,15 @@ module.exports = function (RED) {
           ts: new Date().toISOString(),
         },
       };
-      send([cmdMsg, stateMsg]);
+      // one output per asset (config order), only on change
+      const perAsset = assets.map((a) => {
+        const c = r.commands.find((x) => x.name === a.name) || { name: a.name, on: false, power: 0 };
+        const key = JSON.stringify(c);
+        if (lastSent[a.name] === key) return null;
+        lastSent[a.name] = key;
+        return { ...base, topic: `flex/${a.name}`, payload: c };
+      });
+      send([cmdMsg, stateMsg, ...perAsset]);
 
       const on = r.commands.filter((c) => c.on).map((c) => `${c.name}:${c.step}`);
       node.status({

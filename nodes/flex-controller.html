@@ -19,11 +19,20 @@
         validate: function (v) {
           try { return Array.isArray(JSON.parse(v)); } catch (e) { return false; }
         }
-      }
+      },
+      outputs: { value: 4 }
     },
     inputs: 1,
-    outputs: 2,
-    outputLabels: ['commands', 'state'],
+    outputLabels: function (i) {
+      if (i === 0) return 'commands';
+      if (i === 1) return 'state';
+      try {
+        const a = JSON.parse(this.assets || '[]').filter((x) => x && x.name);
+        return (a[i - 2] && a[i - 2].name) || 'asset ' + (i - 1);
+      } catch (e) {
+        return 'asset ' + (i - 1);
+      }
+    },
     icon: 'font-awesome/fa-random',
     label: function () {
       return this.name || 'flex controller';
@@ -39,6 +48,13 @@
       $('#node-input-assets').val(this.editor.getValue());
       this.editor.destroy();
       delete this.editor;
+      // one output for commands, one for state, then one per asset
+      let count = 2;
+      try {
+        count += JSON.parse($('#node-input-assets').val() || '[]')
+          .filter((a) => a && a.name && (a.modulate === true || a.steps || a.power != null)).length;
+      } catch (e) {}
+      this.outputs = count;
     },
     oneditcancel: function () {
       this.editor.destroy();
@@ -170,13 +186,16 @@
 
   <h3>Outputs</h3>
   <ol class="node-ports">
-    <li><b>commands</b> — <code>topic "flex/commands"</code>: per-asset
-        <code>{ name, on, amps, step, power, actual, reason }</code> → wire each
-        to your relay / charger current setpoint.</li>
+    <li><b>commands</b> — <code>topic "flex/commands"</code>: the full array of
+        per-asset <code>{ name, on, amps, step, power, actual, reason }</code>.</li>
     <li><b>state</b> — <code>topic "flex/state"</code>:
         <code>{ headroom, reserve_charge, controllable_power, firm_wh, tier, … }</code>.
         Feed <code>controllable_power</code> to <b>load-forecast</b>
         (topic <code>control</code>) and <code>firm_wh</code> to
         <b>battery-planner</b> (topic <code>reserve</code>).</li>
+    <li><b>one output per asset</b> (in config order, topic
+        <code>flex/&lt;name&gt;</code>): that asset's command, sent only <b>when it
+        changes</b> → wire straight to the asset's relay / charger setpoint. The
+        output count follows the assets you define.</li>
   </ol>
 </script>
