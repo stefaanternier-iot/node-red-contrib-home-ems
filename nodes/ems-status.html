@@ -4,7 +4,8 @@
     color: '#d0d0d0',
     defaults: {
       name: { value: '' },
-      priceField: { value: 'auto' }
+      priceField: { value: 'auto' },
+      loadView: { value: 'summary' }
     },
     inputs: 1,
     outputs: 0,
@@ -30,6 +31,15 @@
       <option value="belpex">belpex only (+ 48h min/max)</option>
     </select>
     <span style="color:#888">for entsoe-prices — use two nodes to split</span>
+  </div>
+  <div class="form-row">
+    <label for="node-input-loadView"><i class="fa fa-home"></i> Load view</label>
+    <select id="node-input-loadView" style="width:200px">
+      <option value="summary">summary (now / 24h / peak)</option>
+      <option value="blocks">per 6h blocks (kWh)</option>
+      <option value="sparkline">sparkline (24h shape)</option>
+    </select>
+    <span style="color:#888">for load-forecast</span>
   </div>
   <div class="form-tips">
     A terminal display node: wire a component's output(s) into it and the latest

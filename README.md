@@ -287,6 +287,16 @@ For `entsoe-prices` you can set the **price field** (auto / afname / injectie /
 belpex) — use two status nodes on the forecast output to show **afname** and
 **injectie** side by side, each with its own 48h min–max.
 
+For `load-forecast` you can set the **load view**:
+- `summary` — now / 24h total / peak;
+- `blocks` — expected energy per clock-aligned 6h block (e.g.
+  `per 6u 18u:4.4 0u:2.1 6u:5.3 12u:6.0`), chronological — handy to see and tune
+  the overnight consumption that drives the planner's reserve floor;
+- `sparkline` — a 24h bar-chart of the expected load shape.
+
+The `battery-planner` line also shows the reserve energy behind the floor
+(`floor 79% (reserve 5.9kWh)`).
+
 ## Composing the nodes
 
 The nodes form a closed loop — outputs carry the topics/fields each next node

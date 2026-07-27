@@ -49,6 +49,36 @@ test('load status shows intrinsic + flex + peak', () => {
   assert.match(s.text, /flex 3450W/);
 });
 
+test('loadBlocks groups the forecast into clock-aligned 6h blocks', () => {
+  const base = Date.parse('2026-07-26T22:00:00Z'); // 00:00 Brussels (summer)
+  const fc = Array.from({ length: 12 }, (_, i) => ({ ts: base + i * 3600000, expected: 1000 }));
+  const blocks = status.loadBlocks(fc, 6);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].startHour, 0);
+  assert.equal(blocks[0].kWh, 6);
+  assert.equal(blocks[1].startHour, 6);
+});
+
+test('sparkline maps values to bars', () => {
+  const s = status.sparkline([1, 2, 3, 4]);
+  assert.equal(s.length, 4);
+  assert.equal(s[3], '█');
+  assert.equal(status.sparkline([]), '');
+});
+
+test('load view: blocks + sparkline', () => {
+  const base = Date.parse('2026-07-26T22:00:00Z');
+  const fc = Array.from({ length: 12 }, (_, i) => ({ ts: base + i * 3600000, expected: 1000 }));
+  const byTopic = { 'load/current': { load: 1240 }, load: fc };
+  assert.match(status.render(byTopic, { loadView: 'blocks' }).text, /per 6u 0u:6\.0 6u:6\.0/);
+  assert.match(status.render(byTopic, { loadView: 'sparkline' }).text, /verbruik [▁-█]/u);
+});
+
+test('planner status shows reserve energy when present', () => {
+  const s = status.render({ 'battery-mode': { mode: 'self_use', soc: 99, net: { injectFloor: 79, reserveWh: 12300 } } });
+  assert.match(s.text, /floor 79% \(reserve 12\.3kWh\)/);
+});
+
 test('flex status shows headroom + active assets + firm', () => {
   const s = status.render({
     'flex/state': { headroom: 2820, firm_wh: 30000 },

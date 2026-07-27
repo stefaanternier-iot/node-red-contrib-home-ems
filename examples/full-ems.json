@@ -188,7 +188,8 @@
     "id": "ems_st_load",
     "type": "ems-status",
     "z": "ems_tab",
-    "name": "verbruik",
+    "name": "verbruik (per 6u)",
+    "loadView": "blocks",
     "x": 690,
     "y": 300,
     "wires": []

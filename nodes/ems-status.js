@@ -7,7 +7,7 @@ module.exports = function (RED) {
     RED.nodes.createNode(this, config);
     const node = this;
     const byTopic = {};
-    const opts = { priceField: config.priceField || 'auto' };
+    const opts = { priceField: config.priceField || 'auto', loadView: config.loadView || 'summary' };
 
     node.status({ fill: 'grey', shape: 'ring', text: 'wachten op data…' });
 
